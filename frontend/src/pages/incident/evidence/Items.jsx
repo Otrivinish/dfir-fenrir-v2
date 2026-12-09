@@ -17,6 +17,7 @@ import LocalDateTimePicker from '../../../components/LocalDateTimePicker.jsx'
 import { CUSTODY_ACTION_COLOR, CUSTODY_ACTION_LABEL } from '../../../lib/custodyLabels.js'
 import LinkedCaseNotes from '../../../components/LinkedCaseNotes.jsx'
 import LinkedSupportingFiles from '../../../components/LinkedSupportingFiles.jsx'
+import { useFocus } from '../../../hooks/useFocus.jsx'
 
 const KIND_LABEL = { digital_file: 'Digital file', physical_item: 'Physical item' }
 const STATUS_LABEL = {
@@ -109,6 +110,8 @@ export default function Items() {
   const isClosed = inc?.status === 'closed'
   const isAdmin  = user?.role === 'admin'
   const canWrite = !!user && user.role !== 'viewer'   // FE-L12: viewers see the register read-only
+  // Focus (FM5): Provenance, SHA-256 and TLP fold into Detail; a TLP:RED marker stays in the Name cell.
+  const { focus } = useFocus()
 
   const [items, setItems]         = useState([])
   const [users, setUsers]         = useState([])
@@ -267,10 +270,10 @@ export default function Items() {
               <tr>
                 <th style={{ width: 120 }}>Kind</th>
                 <th>Name / Identifier</th>
-                <th style={{ width: 110 }}>Provenance</th>
-                <th>SHA-256</th>
+                {!focus && <th style={{ width: 110 }}>Provenance</th>}
+                {!focus && <th>SHA-256</th>}
                 <th>Custodian</th>
-                <th style={{ width: 130 }}>TLP</th>
+                {!focus && <th style={{ width: 130 }}>TLP</th>}
                 <th style={{ width: 130 }}>Status</th>
                 <th className="actions">Actions</th>
               </tr>
@@ -290,6 +293,9 @@ export default function Items() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         {sealed && <span title="Sealed (wizard A)" style={{ color: 'var(--accent)' }}>🔒</span>}
                         <span style={{ fontWeight: 600 }}>{ev.name}</span>
+                        {focus && ev.tlp === 'red' && (
+                          <span className={`pill ${pillOf('tlp', 'red')}`} data-tlp-red>{labelOf('tlp', 'red')}</span>
+                        )}
                       </div>
                       <div style={{ color: 'var(--muted)', fontFamily: 'var(--font-mono)', fontSize: 11 }}>
                         {ev.identifier}
@@ -307,7 +313,7 @@ export default function Items() {
                         </div>
                       )}
                     </td>
-                    <td>
+                    {!focus && <td>
                       <span
                         title={`${prov.summary} · ${prov.completeness}% complete\n\n` + prov.checks.map(c =>
                           `[${c.status.toUpperCase()}] ${c.label}${c.note ? ' — ' + c.note : ''}`
@@ -322,8 +328,8 @@ export default function Items() {
                           cursor: 'help',
                         }}
                       >● {prov.score.toUpperCase()} · {prov.completeness}%</span>
-                    </td>
-                    <td>
+                    </td>}
+                    {!focus && <td>
                       {ev.sha256 ? (
                         <button
                           type="button"
@@ -335,16 +341,16 @@ export default function Items() {
                           {ev.sha256.slice(0, 12)}…
                         </button>
                       ) : <span style={{ color: 'var(--dim)' }}>—</span>}
-                    </td>
+                    </td>}
                     <td style={{ fontSize: 12 }}>
                       {renderCustodian(ev)}
                       {ev.pending_custodian_id && (
                         <div style={{ marginTop: 2 }}><PendingTransferBadge item={ev} usernameOf={usernameOf} /></div>
                       )}
                     </td>
-                    <td>
+                    {!focus && <td>
                       <span className={`pill ${pillOf('tlp', ev.tlp)}`}>{labelOf('tlp', ev.tlp)}</span>
-                    </td>
+                    </td>}
                     <td>
                       <span className={`pill ${STATUS_PILL[ev.status] || 'pill-gray'}`}>
                         {STATUS_LABEL[ev.status] || ev.status}
@@ -2400,6 +2406,7 @@ function DisposeModal({ incidentId, item, users, me, onClose, onSaved }) {
 // items are court-ready vs. need work before handoff.
 
 function ChainIntegrityCard({ items }) {
+  const { focus } = useFocus()
   const agg = aggregateIntegrity(items)
   const Stat = ({ label, value, color }) => (
     <div style={{
@@ -2411,13 +2418,33 @@ function ChainIntegrityCard({ items }) {
       <div style={{ fontSize: 18, fontWeight: 700, fontFamily: 'var(--font-mono)', color: color || 'var(--text)' }}>{value}</div>
     </div>
   )
+  const box = {
+    display: 'flex',
+    border: '1px solid var(--border)', borderRadius: 'var(--radius)',
+    overflow: 'hidden',
+    marginBottom: 'var(--space-3)',
+  }
+  // Focus (FM5): only the non-zero problem counts (safety floor); with none, one line.
+  if (focus) {
+    const red = agg.dist.red || 0
+    const pending = items.filter(it => it.pending_custodian_id).length
+    const problems = [
+      agg.verifyFailed > 0 && <Stat key="vf" label="Verify failed" value={agg.verifyFailed} color="var(--crit)" />,
+      red > 0 && <Stat key="red" label="Red" value={red} color="var(--crit)" />,
+      pending > 0 && <Stat key="pt" label="Pending transfers" value={pending} color="var(--med)" />,
+    ].filter(Boolean)
+    if (problems.length) return <div style={box} data-focus-integrity="problems">{problems}</div>
+    const amber = agg.dist.amber || 0
+    return (
+      <div data-focus-integrity="clear" style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 'var(--space-3)' }}>
+        {agg.total} {agg.total === 1 ? 'exhibit' : 'exhibits'} · {amber
+          ? `none failed or red · ${amber} amber`
+          : <span style={{ color: 'var(--ok)' }}>all green</span>}
+      </div>
+    )
+  }
   return (
-    <div style={{
-      display: 'flex',
-      border: '1px solid var(--border)', borderRadius: 'var(--radius)',
-      overflow: 'hidden',
-      marginBottom: 'var(--space-3)',
-    }}>
+    <div style={box}>
       <Stat label="Items"          value={agg.total} />
       <Stat label="Sealed"         value={agg.sealed}       color="var(--accent)" />
       <Stat label="Legal hold"     value={agg.onHold}       color="var(--med)" />

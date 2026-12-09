@@ -10,6 +10,8 @@ import TagChip from '../../components/TagChip.jsx'
 import TagInput from '../../components/TagInput.jsx'
 import LocalDateTimePicker from '../../components/LocalDateTimePicker.jsx'
 import ClassificationStrip, { TeamChip } from '../../components/ClassificationStrip.jsx'
+import FocusFold from '../../components/FocusFold.jsx'
+import { useFold } from '../../hooks/useFocus.jsx'
 
 const UUID_RE = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi
 
@@ -470,6 +472,9 @@ export default function Details() {
   const [preview, setPreview] = useState(false)
   // Team picker: the set_teams capability from GET …/access (admins and the incident's IC / Deputy).
   const canSetTeams = !!access?.capabilities?.includes('set_teams')
+  // Focus (FM4): in read mode the Resolution summary folds until Post-Incident (it only matters for closing).
+  const f = useFold()
+  const resolutionFoldable = readOnly && inc.phase !== 'post_incident'
 
   return (
     <>
@@ -678,7 +683,8 @@ export default function Details() {
       </aside>
     </div>
     <AffectedSystemsSection incidentId={inc.id} readOnly={readOnly} />
-    <ResolutionSection incidentId={inc.id} isClosed={isClosed} />
+    <FocusFold {...f} count={resolutionFoldable ? 1 : 0} label="resolution summary (needed at close)" />
+    {!(f.fold && resolutionFoldable) && <ResolutionSection incidentId={inc.id} isClosed={isClosed} />}
     </>
   )
 }

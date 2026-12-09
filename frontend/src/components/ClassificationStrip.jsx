@@ -16,8 +16,9 @@ export function TeamChip({ team }) {
 
 // The incident's classification as one read-only line that wraps when narrow: Type · Severity ·
 // TLP · Triage · How detected · Reporter · (Impact · Why this severity · Alert, when set) · Teams · Tags. Used on the Situation board and on
-// Details outside edit mode (edit mode keeps the form).
-export default function ClassificationStrip({ inc }) {
+// Details outside edit mode (edit mode keeps the form). `compact` (focus mode on the Situation board)
+// keeps Type · Severity · TLP · Triage; the rest stays on Details.
+export default function ClassificationStrip({ inc, compact = false }) {
   const teams = inc.teams ?? []
   const tags  = inc.tags ?? []
   const none  = (text) => <span className="cls-none">{text}</span>
@@ -32,6 +33,7 @@ export default function ClassificationStrip({ inc }) {
         <div><dt>Severity</dt><dd><SevBadge value={inc.severity} /></dd></div>
         <div><dt>TLP</dt><dd><span className={`pill ${pillOf('tlp', inc.tlp)}`}>{labelOf('tlp', inc.tlp)}</span></dd></div>
         <div><dt>Triage</dt><dd><span className={`pill ${pillOf('triage_state', inc.triage_state)}`}>{labelOf('triage_state', inc.triage_state)}</span></dd></div>
+        {!compact && <>
         <div><dt>How detected</dt><dd>{inc.detection_method ? labelOf('detection_method', inc.detection_method) : none('Unknown')}</dd></div>
         <div><dt>Reporter</dt><dd>{inc.reporter || none('—')}</dd></div>
         {impact && <div><dt>Impact</dt><dd>{impact}</dd></div>}
@@ -39,6 +41,7 @@ export default function ClassificationStrip({ inc }) {
         {inc.alert_reference && <div><dt>Alert</dt><dd>{inc.alert_reference}</dd></div>}
         <div><dt>Teams</dt><dd>{teams.length ? teams.map(t => <TeamChip key={t.id} team={t} />) : none('Unrestricted')}</dd></div>
         <div><dt>Tags</dt><dd>{tags.length ? tags.map(t => <TagChip key={t} tag={t} />) : none('None')}</dd></div>
+        </>}
       </dl>
     </div>
   )

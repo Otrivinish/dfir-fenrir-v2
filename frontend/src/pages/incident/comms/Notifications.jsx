@@ -5,6 +5,8 @@ import { useAuth } from '../../../hooks/useAuth.jsx'
 import { formatLocal } from '../../../lib/datetime.js'
 import { span } from '../../../components/ClockChips.jsx'
 import LocalDateTimePicker from '../../../components/LocalDateTimePicker.jsx'
+import FocusFold, { FocusHelp } from '../../../components/FocusFold.jsx'
+import { useFold } from '../../../hooks/useFocus.jsx'
 
 // I2 — Stakeholder notification tracker: one row per stakeholder-matrix rule that matches (or
 // matched) the incident's severity and type. The API owns every rule: which obligations exist,
@@ -159,6 +161,7 @@ export default function Notifications() {
   const [modal, setModal] = useState(null)          // { x, mode }
   const [links, setLinks] = useState({ stakeholders: [], oob: [] })
   const [now, setNow] = useState(() => Date.now())
+  const f = useFold()
 
   const load = useCallback(() => {
     let cancelled = false
@@ -195,6 +198,10 @@ export default function Notifications() {
   const s = data.summary
   const rows = data.items.filter(x => !filter || (filter === 'superseded' ? x.superseded
     : filter === 'overdue' ? x.overdue : !x.superseded && x.status === filter))
+  // Focus (FM4): with no filter chosen, only pending obligations show (overdue ones always);
+  // notified, not-required and superseded rows fold.
+  const pending = x => x.overdue || (x.status === 'pending' && !x.superseded)
+  const folded = filter ? 0 : data.items.filter(x => !pending(x)).length
   return (
     <div className="panel sn-page">
       <div className="panel-toolbar">
@@ -211,10 +218,10 @@ export default function Notifications() {
           <option value="superseded">Superseded</option>
         </select>
       </div>
-      <p className="sn-dim sn-intro">
+      <FocusHelp className="sn-dim sn-intro">
         From the stakeholder matrix (Settings › Stakeholder matrix). Each countdown starts when the incident first reached
         the rule’s severity. Recording here sends nothing: notify the stakeholder yourself, then record when and how.
-      </p>
+      </FocusHelp>
       {data.severity_levels.length > 0 && (
         <div className="sn-levels" data-levels>
           Severity reached:{' '}
@@ -243,7 +250,7 @@ export default function Notifications() {
               </tr>
             </thead>
             <tbody>
-              {rows.map(x => {
+              {(f.fold && !filter ? rows.filter(pending) : rows).map(x => {
                 const chip = dueChip(x, now)
                 const writable = canWrite && (!isClosed || (x.status === 'pending'))
                 return (
@@ -307,6 +314,7 @@ export default function Notifications() {
           </table>
         </div>
       )}
+      <FocusFold {...f} count={folded} label="notified, not-required or superseded notifications" />
 
       {modal && (
         <NotifyModal x={modal.x} mode={modal.mode} stakeholders={links.stakeholders} oob={links.oob}

@@ -7,6 +7,7 @@ import RunRecord from '../../../components/RunRecord.jsx'
 import { ClockOffsetNotice, OffsetMark } from '../../../components/ClockOffset.jsx'
 import LocalDateTimePicker from '../../../components/LocalDateTimePicker.jsx'
 import UploadProgress, { useChunkedUpload } from '../../../components/UploadProgress.jsx'
+import { useFocus } from '../../../hooks/useFocus.jsx'
 
 const MAX_PCAP_BYTES = 500 * 1024 * 1024
 
@@ -423,7 +424,9 @@ export default function PCAP() {
   const [error, setError]       = useState(null)
   const [activeTab, setActiveTab] = useState('suspicious')
   const [showImport, setShowImport] = useState(false)
-  const [showSaved, setShowSaved]   = useState(true)
+  // Focus (FM5): the Saved panel starts folded; the toolbar's "Saved Results" opens it.
+  const { focus } = useFocus()
+  const [showSaved, setShowSaved]   = useState(() => !focus)
   const [savedKey, setSavedKey]     = useState(0)   // bump to refresh SavedPanel
   // DNS recon (lazy-loaded the first time the tab is opened for this result)
   const [dnsRecon, setDnsRecon]               = useState(null)

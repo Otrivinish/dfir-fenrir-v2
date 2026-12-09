@@ -17,7 +17,7 @@ from audit.service import write_audit
 from auth.deps import current_user, require_analyst
 from core.database import get_db
 from core.errors import ApiError, ApiErrorBody
-from incidents.access import (get_accessible_incident, is_incident_lead, not_incident_lead,
+from incidents.access import (accessible_filter, get_accessible_incident, is_incident_lead, not_incident_lead,
                               require_incident_person, user_can_see_incident)
 from models import (
     Entity, Incident, IncidentAssignment, IncidentHandoff, IOC, OperationalRole, PlaybookTask,
@@ -447,4 +447,11 @@ async def list_pending_handoffs(
         )
         .order_by(IncidentHandoff.created_at.desc())
     )).scalars().all()
-    return IncidentHandoffList(items=[_to_out(r) for r in rows])
+    # Ref and title so the queue can name the incident; only for incidents the caller can still see.
+    seen = {i: (ref, title) for i, ref, title in (await db.execute(
+        select(Incident.id, Incident.ref, Incident.title)
+        .where(Incident.id.in_({r.incident_id for r in rows}), accessible_filter(user))
+    )).all()} if rows else {}
+    return IncidentHandoffList(items=[
+        _to_out(r).model_copy(update=dict(zip(("incident_ref", "incident_title"), seen.get(r.incident_id, (None, None)))))
+        for r in rows])

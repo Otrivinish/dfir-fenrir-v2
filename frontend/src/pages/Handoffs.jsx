@@ -115,10 +115,18 @@ export default function Handoffs() {
                   </div>
                   <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 'var(--space-2)' }}>
                     Incident:{' '}
-                    <Link to={`/incidents/${h.incident_id}/handoffs`}
-                      style={{ color: 'var(--accent)', fontFamily: 'var(--font-mono)' }}>
-                      {h.incident_id}
-                    </Link>
+                    {h.incident_ref ? (
+                      <>
+                        <Link to={`/incidents/${h.incident_id}/handoffs`}
+                          style={{ color: 'var(--accent)', fontFamily: 'var(--font-mono)' }}>
+                          {h.incident_ref}
+                        </Link>
+                        {h.incident_title && <> · {h.incident_title}</>}
+                      </>
+                    ) : (
+                      // The API leaves the ref out when you can no longer see the incident.
+                      <span title={h.incident_id}>no longer visible to you (team access changed)</span>
+                    )}
                   </div>
                   {h.note && (
                     <div style={{

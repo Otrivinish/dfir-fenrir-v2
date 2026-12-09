@@ -5,6 +5,7 @@ import { formatLocal, formatLocalShort } from '../lib/datetime.js'
 import { PHASE, SEVERITY, STATUS, byValue, labelOf, pillOf } from '../lib/incidentVocab.js'
 import IncidentCreateModal from '../components/IncidentCreateModal.jsx'
 import TagChip from '../components/TagChip.jsx'
+import { useFocus } from '../hooks/useFocus.jsx'
 
 export default function Incidents() {
   const navigate = useNavigate()
@@ -23,12 +24,17 @@ export default function Incidents() {
   const [loading, setLoading]   = useState(true)
   const [error, setError]       = useState('')
   const [showCreate, setCreate] = useState(false)
+  // Focus (FM5): with no filter in the URL, list open incidents. In memory only, never written to the URL
+  // (rule 4); a status click or "Show all" ends it for this page view.
+  const { focus } = useFocus()
+  const [focusOpen, setFocusOpen] = useState(() => !['status', 'severity', 'phase', 'tag'].some(k => searchParams.get(k)))
+  const status = filters.status || (focus && focusOpen ? 'open' : '')
 
   const load = useCallback(async (resetCursor = null) => {
     setLoading(true); setError('')
     try {
       const params = {}
-      if (filters.status)   params.status   = filters.status
+      if (status)           params.status   = status
       if (filters.severity) params.severity = filters.severity
       if (filters.phase)    params.phase    = filters.phase
       if (filters.tag)      params.tag      = filters.tag
@@ -46,9 +52,9 @@ export default function Incidents() {
     } finally {
       setLoading(false)
     }
-  }, [filters.status, filters.severity, filters.phase, filters.tag])
+  }, [status, filters.severity, filters.phase, filters.tag])
 
-  useEffect(() => { load(null) /* eslint-disable-next-line */ }, [filters.status, filters.severity, filters.phase, filters.tag])
+  useEffect(() => { load(null) /* eslint-disable-next-line */ }, [status, filters.severity, filters.phase, filters.tag])
 
   // Reflect filters back into the URL so the page is bookmarkable and the
   // browser back button restores the same view.
@@ -63,6 +69,14 @@ export default function Incidents() {
 
   const toggleFilter = (key, value) => {
     setFilters(f => ({ ...f, [key]: f[key] === value ? '' : value }))
+  }
+
+  const toggleStatus = (value) => {
+    if (status !== filters.status) {      // Focus default in effect: un-ticking "Open" shows all
+      setFocusOpen(false)
+      if (value === status) return
+    }
+    toggleFilter('status', value)
   }
 
   const onCreated = (inc) => {
@@ -87,8 +101,8 @@ export default function Incidents() {
         <span className="chip" style={{ cursor: 'default', borderColor: 'transparent', background: 'transparent' }}>STATUS</span>
         {STATUS.map(s => (
           <button key={s.value}
-                  className={`chip ${filters.status === s.value ? 'on' : ''}`}
-                  onClick={() => toggleFilter('status', s.value)}
+                  className={`chip ${status === s.value ? 'on' : ''}`}
+                  onClick={() => toggleStatus(s.value)}
                   type="button">{s.label}</button>
         ))}
         <span className="chip-sep" aria-hidden="true" />
@@ -133,6 +147,13 @@ export default function Incidents() {
         )}
       </div>
 
+      {status !== filters.status && (
+        <div className="focus-fold" data-focus-fold>
+          <span aria-hidden="true">◎ </span>Focus: showing open incidents{' · '}
+          <button type="button" className="btn-link" onClick={() => setFocusOpen(false)}>Show all</button>
+        </div>
+      )}
+
       {error && (
         <div className="alert error" role="alert" style={{ marginBottom: 'var(--space-3)' }}>
           <span className="alert-icon">!</span><span>{error}</span>
@@ -147,21 +168,27 @@ export default function Incidents() {
               <th style={{ width: 110 }}>Severity</th>
               <th>Title</th>
               <th>Phase</th>
-              <th>TLP</th>
+              {!focus && <th>TLP</th>}
               <th>Status</th>
-              <th>Tags</th>
+              {!focus && <th>Tags</th>}
               <th title="Incident Commander">Owner (IC)</th>
-              <th>Reporter</th>
+              {!focus && <th>Reporter</th>}
               <th>Created</th>
             </tr>
           </thead>
           <tbody>
             {!loading && items.length === 0 && (
-              <tr><td colSpan={10} className="tbl-empty">No incidents yet. Click <strong>New incident</strong> to create one.</td></tr>
+              <tr><td colSpan={focus ? 7 : 10} className="tbl-empty">No incidents yet. Click <strong>New incident</strong> to create one.</td></tr>
             )}
             {items.map(inc => (
               <tr key={inc.id} onClick={() => navigate(`/incidents/${inc.id}`)}>
-                <td className="num" style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--accent)' }}>{inc.ref ?? '—'}</td>
+                <td className="num" style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--accent)' }}>
+                  {inc.ref ?? '—'}
+                  {/* Focus (FM5): the TLP column folds, but TLP:RED stays on the safety floor. */}
+                  {focus && inc.tlp === 'red' && (
+                    <span className={`pill ${pillOf('tlp', 'red')}`} title="TLP:RED" style={{ marginLeft: 6 }}>RED</span>
+                  )}
+                </td>
                 <td><span className={`pill ${pillOf('severity', inc.severity)}`}>{labelOf('severity', inc.severity)}</span></td>
                 <td className="title">{inc.title}</td>
                 <td>
@@ -170,9 +197,9 @@ export default function Incidents() {
                   )}
                   {labelOf('phase', inc.phase)}
                 </td>
-                <td><span className={`pill ${pillOf('tlp', inc.tlp)}`}>{labelOf('tlp', inc.tlp)}</span></td>
+                {!focus && <td><span className={`pill ${pillOf('tlp', inc.tlp)}`}>{labelOf('tlp', inc.tlp)}</span></td>}
                 <td><span className={`pill ${pillOf('status', inc.status)}`}>{labelOf('status', inc.status)}</span></td>
-                <td onClick={(e) => e.stopPropagation()}>
+                {!focus && <td onClick={(e) => e.stopPropagation()}>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3, maxWidth: 220 }}>
                     {(inc.tags || []).slice(0, 4).map(t => (
                       <TagChip key={t} tag={t} dense
@@ -183,14 +210,14 @@ export default function Incidents() {
                       <span style={{ fontSize: 10, color: 'var(--dim)' }}>+{inc.tags.length - 4}</span>
                     )}
                   </div>
-                </td>
+                </td>}
                 <td className="num">{inc.incident_commander || '—'}</td>
-                <td className="num">{inc.reporter || '—'}</td>
+                {!focus && <td className="num">{inc.reporter || '—'}</td>}
                 <td className="ts" title={formatLocal(inc.created_at)}>{formatLocalShort(inc.created_at)}</td>
               </tr>
             ))}
             {loading && items.length === 0 && (
-              <tr><td colSpan={10} className="tbl-empty">Loading…</td></tr>
+              <tr><td colSpan={focus ? 7 : 10} className="tbl-empty">Loading…</td></tr>
             )}
           </tbody>
         </table>

@@ -3,6 +3,8 @@ import { useOutletContext, useSearchParams } from 'react-router-dom'
 import { api } from '../../api/client.js'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { formatLocalShort, relative } from '../../lib/datetime.js'
+import FocusFold from '../../components/FocusFold.jsx'
+import { useFold } from '../../hooks/useFocus.jsx'
 
 // ── Vocabulary ────────────────────────────────────────────────────────────
 
@@ -242,10 +244,19 @@ function OpenItems({ snap }) {
 
 // ── Rich handoff card (read view) ─────────────────────────────────────────
 
-function HandoffCard({ h, currentUserId, onAck }) {
+// fold: the page's useFold(), passed to the newest card only. Focus (FM4) trims that card to what the
+// incoming analyst acts on; the frozen KPI strip, key findings, threads and ruled-out fold behind one line.
+function HandoffCard({ h, currentUserId, onAck, fold }) {
   const isPending  = h.status === 'pending'
   const isIncoming = h.incoming_user_id === currentUserId
   const conf       = h.hypothesis_confidence ?? 50
+  const trim       = !!fold?.fold
+  const trimmed    = [
+    h.snapshot_data && Object.keys(h.snapshot_data).length > 0 && 'snapshot counts',
+    h.key_findings && 'key findings',
+    h.threads?.length > 0 && 'investigation threads',
+    h.ruled_out?.length > 0 && 'ruled out',
+  ].filter(Boolean)
 
   return (
     <div className="panel" style={{
@@ -274,7 +285,7 @@ function HandoffCard({ h, currentUserId, onAck }) {
       </div>
 
       {/* Snapshot */}
-      <SnapStats snap={h.snapshot_data} />
+      {!trim && <SnapStats snap={h.snapshot_data} />}
       <OpenItems snap={h.snapshot_data} />
 
       {h.transfer_ic && (
@@ -325,14 +336,14 @@ function HandoffCard({ h, currentUserId, onAck }) {
       )}
 
       {/* Key findings */}
-      {h.key_findings && (
+      {h.key_findings && !trim && (
         <Section label="Key findings">
           <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{h.key_findings}</div>
         </Section>
       )}
 
       {/* Investigation threads */}
-      {h.threads?.length > 0 && (
+      {h.threads?.length > 0 && !trim && (
         <Section label={`Investigation threads (${h.threads.length})`}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             {h.threads.map((t, i) => (
@@ -396,7 +407,7 @@ function HandoffCard({ h, currentUserId, onAck }) {
       )}
 
       {/* Ruled out */}
-      {h.ruled_out?.length > 0 && (
+      {h.ruled_out?.length > 0 && !trim && (
         <Section label="Ruled out">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
             {h.ruled_out.map((r, i) => (
@@ -430,6 +441,34 @@ function HandoffCard({ h, currentUserId, onAck }) {
           borderColor="var(--ok)"
           style={{ marginTop: 'var(--space-2)' }}
         />
+      )}
+      {fold && <FocusFold {...fold} count={trimmed.length} label={`handoff sections (${trimmed.join(', ')})`} />}
+    </div>
+  )
+}
+
+// Focus (FM4): an older handoff as one line (out → in · time · status). The Acknowledge button stays, so a
+// handoff waiting for you is never out of reach; clicking the names opens the full card for this page view.
+function HandoffLine({ h, currentUserId, onAck, onOpen }) {
+  const isPending  = h.status === 'pending'
+  const isIncoming = h.incoming_user_id === currentUserId
+  return (
+    <div className="panel" data-handoff-line style={{
+      padding: 'var(--space-2) var(--space-4)',
+      borderLeft: `3px solid ${isPending ? 'var(--high)' : 'var(--ok)'}`,
+      display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap',
+    }}>
+      <button type="button" className="btn-link" onClick={onOpen} aria-expanded={false} title="Show the full handoff">
+        ▸ {h.outgoing_username} → {h.incoming_username}
+      </button>
+      <span style={{ color: 'var(--dim)', fontSize: 12 }} title={h.created_at}>{relative(h.created_at)}</span>
+      <span className={`pill ${isPending ? 'pill-high' : 'pill-ok'}`} style={{ fontSize: 11, marginLeft: 'auto' }}>
+        {h.status}
+      </span>
+      {isIncoming && isPending && (
+        <button className="btn" onClick={onAck}>
+          Acknowledge
+        </button>
       )}
     </div>
   )
@@ -787,6 +826,9 @@ export default function IncidentHandoffs() {
   const [loading, setLoading] = useState(true)
   const [err,     setErr]     = useState('')
   const [modal,   setModal]   = useState(null)   // null | 'create' | handoff-for-ack
+  // Focus (FM4): the newest handoff stays expanded (trimmed); older ones are one line each until opened.
+  const f = useFold()
+  const [opened, setOpened] = useState(() => new Set())   // older handoffs opened in this page view
 
   const load = useCallback(async () => {
     if (!incidentId) return
@@ -837,14 +879,23 @@ export default function IncidentHandoffs() {
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-          {items.map(h => (
+          {items.map((h, idx) => (f.focus && idx > 0 && !opened.has(h.id) ? (
+            <HandoffLine
+              key={h.id}
+              h={h}
+              currentUserId={user?.id}
+              onAck={() => setModal(h)}
+              onOpen={() => setOpened(s => new Set(s).add(h.id))}
+            />
+          ) : (
             <HandoffCard
               key={h.id}
               h={h}
               currentUserId={user?.id}
               onAck={() => setModal(h)}
+              fold={idx === 0 ? f : undefined}
             />
-          ))}
+          )))}
         </div>
       )}
 

@@ -11,6 +11,7 @@ import LinkedSupportingFiles from '../../components/LinkedSupportingFiles.jsx'
 import EntityLinkPrompt from '../../components/EntityLinkPrompt.jsx'
 import { SEV_PALETTE } from '../../components/SevBadge.jsx'
 import { useAuth } from '../../hooks/useAuth.jsx'
+import { useFocus } from '../../hooks/useFocus.jsx'
 import TimelineExportDialog from './TimelineExportDialog.jsx'
 
 // Maps 800-61 R3 phase keys to display labels.
@@ -82,18 +83,24 @@ export default function Timeline() {
 
   // System event visibility — persisted per-incident
   const sysKey = `fenrir_timeline_system_${inc.id}`
-  const [showSystem,   setShowSystem]   = useState(() => {
-    const v = localStorage.getItem(`fenrir_timeline_system_${inc.id}`)
-    return v === null ? true : v === 'true'
-  })
+  const [savedSystem,  setSavedSystem]  = useState(() => localStorage.getItem(`fenrir_timeline_system_${inc.id}`))
+  // Focus (FM4, D5): with no saved choice and no source filter in the URL, system events start hidden.
+  // A saved choice always wins; the toggle and the "n hidden · show" banner save one, as before.
+  const { focus } = useFocus()
+  const showSystem = savedSystem !== null ? savedSystem === 'true' : !(focus && !filters.origin)
   const [systemCount,  setSystemCount]  = useState(0)
   const [sysModalOpen, setSysModalOpen] = useState(false)
 
-  const toggleSystem = () => setShowSystem(prev => {
-    const next = !prev
+  // Focus (FM, rule 2): the focus default never filters an export. When system events are hidden only
+  // by that default, the export dialog gets the full list; a saved choice still applies, as before.
+  const exportShowSystem = savedSystem !== null ? savedSystem === 'true' : true
+  const [exportEvents, setExportEvents] = useState(null)
+
+  const toggleSystem = () => {
+    const next = !showSystem
     localStorage.setItem(sysKey, String(next))
-    return next
-  })
+    setSavedSystem(String(next))
+  }
 
   // Each load gets a sequence number; only the newest one may set state, so an
   // older multi-page load that finishes late can't overwrite a newer view.
@@ -131,6 +138,27 @@ export default function Timeline() {
       })
       .catch(() => {}) // enrichment failure is silent
   }, [inc.id, showSystem, filters])
+
+  useEffect(() => {
+    if (!exportOpen || exportShowSystem === showSystem) { setExportEvents(null); return }
+    let alive = true
+    ;(async () => {
+      const byId = new Map()
+      let cursor = null
+      try {
+        do {
+          const res = await api.listTimelineEvents(inc.id, { limit: 500, include_system: true, ...filters, ...(cursor ? { cursor } : {}) })
+          for (const ev of res.items) byId.set(ev.id, ev)
+          cursor = res.next_cursor
+        } while (cursor && alive)
+        if (alive) setExportEvents([...byId.values()])
+      } catch (e) {
+        if (alive) { setExportOpen(false); setError(e.message || 'Could not load the timeline for export') }
+      }
+    })()
+    return () => { alive = false }
+  }, [exportOpen, exportShowSystem, showSystem, inc.id, filters])
+  const exportList = exportShowSystem === showSystem ? events : exportEvents
 
   const lolbinHitMap = useMemo(() => {
     const m = new Map()
@@ -348,12 +376,12 @@ export default function Timeline() {
         />
       )}
 
-      {exportOpen && (
+      {exportOpen && exportList && (
         <TimelineExportDialog
           inc={inc}
           filters={filters}
-          showSystem={showSystem}
-          events={events}
+          showSystem={exportShowSystem}
+          events={exportList}
           onClose={() => setExportOpen(false)}
         />
       )}
@@ -381,6 +409,7 @@ export default function Timeline() {
 // ─── Vertical spine ───────────────────────────────────────────────────────────
 
 function TimelineSpine({ incidentId, events, expandedId, onToggle, onEdit, onDelete, onLinkEntity, onEntitiesLinked, onFilterEntity, isClosed, busy, lolbinHitIds, lolbinHitMap }) {
+  const { focus } = useFocus()
   // Group events by date so we can insert date separators.
   const groups = []
   let currentDate = null
@@ -441,6 +470,9 @@ function TimelineSpine({ incidentId, events, expandedId, onToggle, onEdit, onDel
         const isExpanded = expandedId === ev.id
         const isSystem   = !!ev.is_system
         const dotColor   = tacticColor(ev.mitre_tactic_id)
+        // Focus (FM5): a collapsed card drops the event-type, import, exhibit and system badges; ★ Key, tactic,
+        // LOLBIN and the time-accuracy marks stay. An expanded card shows every badge.
+        const trimBadges = focus && !isExpanded
 
         return (
           <div
@@ -533,7 +565,7 @@ function TimelineSpine({ incidentId, events, expandedId, onToggle, onEdit, onDel
                       ★ Key
                     </span>
                   )}
-                  {ev.event_type && (
+                  {ev.event_type && !trimBadges && (
                     <span className="pill" style={{ fontSize: 11 }}>{ev.event_type}</span>
                   )}
                   {ev.mitre_tactic_id && (
@@ -541,10 +573,10 @@ function TimelineSpine({ incidentId, events, expandedId, onToggle, onEdit, onDel
                       {ev.mitre_tactic_id} · {ev.mitre_tactic_name}
                     </span>
                   )}
-                  {ev.origin === 'forensic_import' && (
+                  {ev.origin === 'forensic_import' && !trimBadges && (
                     <span className="pill" style={{ fontSize: 10, color: 'var(--muted)' }}>import</span>
                   )}
-                  {ev.evidence_id && (
+                  {ev.evidence_id && !trimBadges && (
                     <span className="pill" data-testid="tl-exhibit-pill"
                           style={{ fontSize: 10, fontFamily: 'var(--font-mono)', color: 'var(--accent)' }}
                           title={`From exhibit ${ev.evidence_identifier || ''}${ev.parser_version ? ` · ${ev.parser_name || 'parser'} ${ev.parser_version}` : ''}`}>
@@ -559,7 +591,7 @@ function TimelineSpine({ incidentId, events, expandedId, onToggle, onEdit, onDel
                     </span>
                   )}
                   <OffsetMark seconds={ev.clock_offset_seconds} recorded={ev.recorded_event_time} />
-                  {isSystem && (
+                  {isSystem && !trimBadges && (
                     <span className="pill" style={{ fontSize: 10, color: 'var(--dim)' }}>
                       ⚙ system{ev.system_source && ev.system_source !== 'manual' ? ` · ${ev.system_source}` : ''}
                     </span>

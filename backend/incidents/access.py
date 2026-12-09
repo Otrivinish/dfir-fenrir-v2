@@ -141,6 +141,15 @@ def accessible_filter(user: User):
     return or_(no_teams, user_in_team)
 
 
+
+def assigned_to(user: User):
+    """WHERE expression: incidents where the user holds an assignment, in any operational role (the Team
+    tab). The `assigned=me` list filter (FM, D3). Combine with accessible_filter; it never widens access."""
+    return exists(
+        select(IncidentAssignment.id)
+        .where(IncidentAssignment.incident_id == Incident.id, IncidentAssignment.user_id == user.id)
+    )
+
 # ─── Incident lead (E3) ──────────────────────────────────────────────────────
 
 async def is_lead_role(db: AsyncSession, role_id: Optional[uuid.UUID]) -> bool:

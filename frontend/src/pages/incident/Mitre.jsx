@@ -3,6 +3,8 @@ import { useOutletContext } from 'react-router-dom'
 import { api } from '../../api/client.js'
 import { MITRE_TACTICS, tacticColor } from '../../lib/mitre.js'
 import AttackChain from './AttackChain.jsx'
+import FocusFold from '../../components/FocusFold.jsx'
+import { useFold } from '../../hooks/useFocus.jsx'
 
 // Build a lookup from the canonical tactic list so we can render all 14 rows
 // even when some have no observed events (gap rows).
@@ -15,6 +17,8 @@ export default function Mitre() {
   const [data,    setData]    = useState(null)
   const [loading, setLoading] = useState(true)
   const [error,   setError]   = useState(null)
+  // Focus (FM4): tactics not observed (the dimmed gap rows) fold; the summary and the Attack chain stay.
+  const f = useFold()
 
   const load = useCallback(async () => {
     setError(null)
@@ -43,6 +47,7 @@ export default function Mitre() {
   // Index observed tactics by ID for fast lookup
   const observed = Object.fromEntries((data?.tactics || []).map(t => [t.tactic_id, t]))
   const { tactics_observed, techniques_observed } = data?.summary || {}
+  const gapCount = TACTIC_ORDER.filter(id => !observed[id]).length
 
   return (
     <section className="panel">
@@ -94,6 +99,7 @@ export default function Mitre() {
             const color = tacticColor(tacticId)
 
             if (!obs) {
+              if (f.fold) return null
               // Gap row — tactic not observed in this incident
               return (
                 <div
@@ -180,6 +186,7 @@ export default function Mitre() {
               </div>
             )
           })}
+          <FocusFold {...f} count={gapCount} label="tactics not observed" />
         </div>
       )}
 

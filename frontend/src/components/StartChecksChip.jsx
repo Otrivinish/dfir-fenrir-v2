@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client.js'
 import { formatLocal } from '../lib/datetime.js'
+import { useFocus } from '../hooks/useFocus.jsx'
 
 // I4: "Start checks x/y" in the incident status band, from GET …/start-checks (computed by the API).
 // Overdue → --crit, open warnings → --high, all met → muted. Links to the Situation board, which
@@ -25,6 +26,7 @@ export function startChecksChip(sc) {
 export default function StartChecksChip({ incidentId, rev, closed }) {
   const [sc, setSc] = useState(null)
   const [tick, setTick] = useState(0)
+  const { focus } = useFocus()
 
   useEffect(() => {
     if (closed) return
@@ -45,7 +47,8 @@ export default function StartChecksChip({ incidentId, rev, closed }) {
   }, [sc])
 
   const c = closed ? null : startChecksChip(sc)
-  if (!c) return null
+  // Focus (FM): a fully met chip carries no news; it shows again the moment a check is open.
+  if (!c || (focus && c.cls === 'done')) return null
   return (
     <Link to="situation" className={`clock-chip ${c.cls}`} title={c.title} data-start-chip>
       <span className="clock-chip-reg">Start checks</span>

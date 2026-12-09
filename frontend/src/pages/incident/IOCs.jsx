@@ -12,6 +12,8 @@ import ContainmentBadge from '../../components/ContainmentBadge.jsx'
 import LinkedCaseNotes from '../../components/LinkedCaseNotes.jsx'
 import LinkedSupportingFiles from '../../components/LinkedSupportingFiles.jsx'
 import { useOutboundConfirm } from '../../components/OutboundConfirm.jsx'
+import FocusFold from '../../components/FocusFold.jsx'
+import { useFold } from '../../hooks/useFocus.jsx'
 
 // Reuse the canonical severity palette so the IOC status badges read with the
 // same bright red/green as the "critical" badge in the incident header.
@@ -95,6 +97,10 @@ export default function IOCs() {
   const [enrichError, setEnrichError]       = useState(null)
   const { withConfirm, dialog: outboundDialog } = useOutboundConfirm()
   const [expandedId, setExpandedId]         = useState(null)
+  // Focus (FM4/FM5, D4): CLEAN IOCs fold (they're ruled out); Source, Tags, Added and First / last seen
+  // leave the table for the expanded row. The page has no URL filters, so the fold always applies.
+  const f = useFold()
+  const trim = f.focus
 
   // Source picker — collapsible menu attached to the Scan IOCs button.
   // sources comes from GET /api/osint/sources; selected defaults to all available.
@@ -305,6 +311,10 @@ export default function IOCs() {
       return 0
     })
   }, [iocs, sortKey, sortDir, entityMap, corrMap])
+  // The IOC the analyst has open stays, even once marked clean (FM rule 5).
+  const folds      = (i) => i.malicious === false && i.id !== expandedId
+  const cleanCount = f.focus ? iocs.filter(f.fold ? folds : i => i.malicious === false).length : 0
+  const shownIocs  = f.fold ? sortedIocs.filter(i => !folds(i)) : sortedIocs
 
   return (
     <section className="panel">
@@ -500,7 +510,7 @@ export default function IOCs() {
           <div>No IOCs yet.</div>
           {!ro && <div style={{ color: 'var(--dim)', fontSize: 12 }}>Click "Add IOC" to record an indicator.</div>}
         </div>
-      ) : (
+      ) : (<>
         <div className="table-scroll">
           <table className="settings-table compact">
             <thead>
@@ -508,18 +518,18 @@ export default function IOCs() {
                 <th style={{ width: 110, cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort('type')}>Type{sortArrow('type')}</th>
                 <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort('value')}>Value{sortArrow('value')}</th>
                 <th style={{ width: 150, cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort('entity')}>Entity{sortArrow('entity')}</th>
-                <th style={{ width: 90, cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort('source')}>Source{sortArrow('source')}</th>
+                {!trim && <th style={{ width: 90, cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort('source')}>Source{sortArrow('source')}</th>}
                 <th style={{ width: 90, cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort('confidence')}>Confidence{sortArrow('confidence')}</th>
-                <th style={{ width: 160, cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort('tags')}>Tags{sortArrow('tags')}</th>
-                <th style={{ width: 130, cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort('added')}>Added{sortArrow('added')}</th>
-                <th style={{ width: 130, cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort('seen')}
-                    title="Earliest and latest time of the timeline events linked to the IOC">First / last seen{sortArrow('seen')}</th>
+                {!trim && <th style={{ width: 160, cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort('tags')}>Tags{sortArrow('tags')}</th>}
+                {!trim && <th style={{ width: 130, cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort('added')}>Added{sortArrow('added')}</th>}
+                {!trim && <th style={{ width: 130, cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort('seen')}
+                    title="Earliest and latest time of the timeline events linked to the IOC">First / last seen{sortArrow('seen')}</th>}
                 <th style={{ width: 80, cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort('seen_in')}>Seen in{sortArrow('seen_in')}</th>
                 <th className="actions">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {sortedIocs.flatMap(i => {
+              {shownIocs.flatMap(i => {
                 const results = enrichResults[i.id]
                 const isExpanded = expandedId === i.id
                 return [
@@ -593,17 +603,17 @@ export default function IOCs() {
                       <span style={{ color: 'var(--dim)' }}>—</span>
                     )}
                   </td>
-                  <td style={{ color: 'var(--muted)', fontSize: 12 }}>{i.source || '—'}</td>
+                  {!trim && <td style={{ color: 'var(--muted)', fontSize: 12 }}>{i.source || '—'}</td>}
                   <td><ConfidencePill value={i.confidence ?? 50} /></td>
-                  <td><TagChips tags={i.tags} /></td>
-                  <td
+                  {!trim && <td><TagChips tags={i.tags} /></td>}
+                  {!trim && <td
                     title={formatLocal(i.added_at)}
                     style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--muted)' }}
                   >
                     {formatLocal(i.added_at).slice(0, 16)}
-                  </td>
+                  </td>}
                   {/* K4: from the linked timeline events (server-side); — when none is linked */}
-                  <td data-testid="ioc-seen"
+                  {!trim && <td data-testid="ioc-seen"
                       title={i.first_seen_at ? `First seen ${formatLocal(i.first_seen_at)}\nLast seen ${formatLocal(i.last_seen_at)}` : 'No linked timeline events'}
                       style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--muted)' }}>
                     {i.first_seen_at ? (
@@ -612,7 +622,7 @@ export default function IOCs() {
                         {i.last_seen_at !== i.first_seen_at && <div>{formatLocal(i.last_seen_at).slice(0, 16)}</div>}
                       </>
                     ) : '—'}
-                  </td>
+                  </td>}
                   <td style={{ textAlign: 'center' }}>
                     {corrMap[i.id]?.length > 0 && (
                       <button
@@ -670,7 +680,7 @@ export default function IOCs() {
                 </tr>,
                 isExpanded && (
                   <tr key={`${i.id}-detail`}>
-                    <td colSpan={10} style={{ paddingTop: 0, paddingBottom: 'var(--space-3)' }}>
+                    <td colSpan={trim ? 6 : 10} style={{ paddingTop: 0, paddingBottom: 'var(--space-3)' }}>
                       <div style={{
                         display: 'flex', flexDirection: 'column', gap: 'var(--space-3)',
                         padding: 'var(--space-3)',
@@ -782,6 +792,19 @@ export default function IOCs() {
                         <LinkedCaseNotes incidentId={inc.id} kind="ioc" targetId={i.id} isClosed={ro} />
                         <LinkedSupportingFiles incidentId={inc.id} kind="ioc" targetId={i.id} />
 
+                        {/* Focus (FM5): the columns trimmed from the table; Added is the provenance line below */}
+                        {trim && (
+                          <div data-ioc-focus-detail style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)', alignItems: 'center', fontSize: 11, color: 'var(--dim)' }}>
+                            <span>Source: {i.source || '—'}</span>
+                            <div style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>Tags: <TagChips tags={i.tags} /></div>
+                            <span>
+                              {i.first_seen_at
+                                ? `First seen ${formatLocal(i.first_seen_at)}${i.last_seen_at !== i.first_seen_at ? ` · last seen ${formatLocal(i.last_seen_at)}` : ''}`
+                                : 'First / last seen: no linked timeline events'}
+                            </span>
+                          </div>
+                        )}
+
                         {/* Provenance — when & who added this IOC */}
                         <div style={{ fontSize: 11, color: 'var(--dim)' }}>
                           Added {formatLocal(i.added_at)}
@@ -799,7 +822,8 @@ export default function IOCs() {
             </tbody>
           </table>
         </div>
-      )}
+        <FocusFold {...f} count={cleanCount} label="clean IOCs" />
+      </>)}
 
       {modalOpen && (
         <IocModal

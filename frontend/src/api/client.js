@@ -1526,11 +1526,12 @@ export const api = {
   downloadSavedReportUrl: (incidentId, reportId) =>
     `/api/incidents/${incidentId}/reports/${reportId}/download`,
 
-  // Dashboard
-  getDashboardSummary:  (mine = false) => request('GET', `/api/dashboard/summary?mine=${mine}`),
-  getDashboardActivity: (mine = false, limit = 50) => request('GET', `/api/dashboard/activity?mine=${mine}&limit=${limit}`),
-  getDashboardLegalSummary: (mine = false) => request('GET', `/api/dashboard/legal-summary?mine=${mine}`),
-  getDashboardTrend:    (days = 30, mine = false) => request('GET', `/api/dashboard/trend?days=${days}&mine=${mine}`),
+  // Dashboard. `mine` = the Dashboard's "Mine": incidents you're assigned to (assigned=me, FM D3);
+  // the API's own mine=true (incidents you created) is not used here.
+  getDashboardSummary:  (mine = false) => request('GET', `/api/dashboard/summary${mine ? '?assigned=me' : ''}`),
+  getDashboardActivity: (mine = false, limit = 50) => request('GET', `/api/dashboard/activity?limit=${limit}${mine ? '&assigned=me' : ''}`),
+  getDashboardLegalSummary: (mine = false) => request('GET', `/api/dashboard/legal-summary${mine ? '?assigned=me' : ''}`),
+  getDashboardTrend:    (days = 30, mine = false) => request('GET', `/api/dashboard/trend?days=${days}${mine ? '&assigned=me' : ''}`),
   getDashboardWorkload: () => request('GET', '/api/dashboard/workload'),
   getDashboardTopTactics: (limit = 8) => request('GET', `/api/dashboard/top-tactics?limit=${limit}`),
   getDashboardTopTags:    (scope = 'incident', limit = 8) =>

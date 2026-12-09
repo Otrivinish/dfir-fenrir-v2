@@ -7,6 +7,8 @@ import { detectNode, detectForest, severityColor } from '../../../lib/processTre
 import { TIMEZONE_GROUPS } from '../../../lib/timezone.js'
 import { ClockOffsetNotice, OffsetMark, fmtOffset } from '../../../components/ClockOffset.jsx'
 import { exhibitBlock } from '../../../components/ExhibitPicker.jsx'
+import FocusFold from '../../../components/FocusFold.jsx'
+import { useFocus, useFold } from '../../../hooks/useFocus.jsx'
 
 const IOC_TYPES = [
   { value: 'ip',           label: 'IP address' },
@@ -86,6 +88,9 @@ export default function TimelineImport() {
   const [imports, setImports]           = useState([])
   const [importsLoading, setImportsLoading] = useState(true)
   const [activeImportId, setActiveImportId] = useState(null)
+  // Focus (FM5): saved imports fold to one count line; results open on "Suspicious only".
+  const { focus } = useFocus()
+  const savedFold = useFold()
 
   const loadImports = useCallback(async () => {
     try {
@@ -165,7 +170,7 @@ export default function TimelineImport() {
       exhibit_time_offset:  detail.exhibit_time_offset || null,
       exhibit_time_offset_seconds: detail.exhibit_time_offset_seconds ?? null,
     })
-    setFilterSuspicious((detail.events?.length || 0) > 1000)
+    setFilterSuspicious((focus && detail.suspicious_count > 0) || (detail.events?.length || 0) > 1000)
   }
 
   const visible = useMemo(() => events.filter(e => {
@@ -408,7 +413,8 @@ export default function TimelineImport() {
       </div>
 
       {/* Saved imports — persisted server-side; survives refresh, can be disposed. */}
-      {!importsLoading && imports.length > 0 && (
+      {!importsLoading && <FocusFold {...savedFold} count={imports.length} label="saved imports" />}
+      {!importsLoading && imports.length > 0 && !savedFold.fold && (
         <div style={{
           border: '1px solid var(--border)',
           borderRadius: 'var(--radius)',
@@ -848,6 +854,11 @@ export default function TimelineImport() {
             </div>
           </div>
 
+          {focus && filterSuspicious && (
+            <FocusFold count={events.length - events.filter(e => e.suspicious).length} label="non-suspicious events"
+                       toggle={() => setFilterSuspicious(false)} />
+          )}
+
           {/* Selection action bar */}
           {selectedVisible.length > 0 && (
             <div
@@ -917,9 +928,9 @@ export default function TimelineImport() {
                     </th>
                     <th style={{ width: 24 }} aria-label="Suspicious" title="Suspicious">⚠</th>
                     <th style={{ width: 140 }}>Timestamp</th>
-                    <th style={{ width: 100 }}>Source</th>
+                    {!focus && <th style={{ width: 100 }}>Source</th>}
                     <th style={{ width: 130 }}>Hostname</th>
-                    <th style={{ width: 110 }}>Event type</th>
+                    {!focus && <th style={{ width: 110 }}>Event type</th>}
                     <th>Description</th>
                     <th style={{ width: 130 }}>MITRE</th>
                     <th className="actions" style={{ width: 60 }}>IOC</th>
@@ -1022,6 +1033,8 @@ function TimeBasisMark({ basis, sourceTz }) {
 
 function TriageRow({ event: e, sourceTz, clockOffset, checked, onToggle, onIoc, isClosed }) {
   const [expanded, setExpanded] = useState(false)
+  // Focus (FM5): Source and Event type fold out of the row and into its expanded detail.
+  const { focus } = useFocus()
   const tacticId = e.mitre_tactic_id
   const color = tacticId ? tacticColor(tacticId) : 'var(--muted)'
   const promotable = isPromotable(e)
@@ -1060,14 +1073,14 @@ function TriageRow({ event: e, sourceTz, clockOffset, checked, onToggle, onIoc, 
           {e.event_time && <> <TimeBasisMark basis={e.time_basis} sourceTz={sourceTz} /></>}
           {e.recorded_time && <> <OffsetMark seconds={clockOffset} recorded={e.recorded_time} size={9} /></>}
         </td>
-        <td style={{ fontSize: 12, color: 'var(--muted)' }}>{e.source || '—'}</td>
+        {!focus && <td style={{ fontSize: 12, color: 'var(--muted)' }}>{e.source || '—'}</td>}
         <td
           style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--muted)' }}
           title={e.hostname || ''}
         >
           {e.hostname || '—'}
         </td>
-        <td style={{ fontSize: 12 }}>{e.event_type || '—'}</td>
+        {!focus && <td style={{ fontSize: 12 }}>{e.event_type || '—'}</td>}
         <td
           style={{ fontSize: 13, maxWidth: 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', cursor: 'pointer' }}
           title={expanded ? undefined : e.description}
@@ -1105,7 +1118,7 @@ function TriageRow({ event: e, sourceTz, clockOffset, checked, onToggle, onIoc, 
       </tr>
       {expanded && (
         <tr>
-          <td colSpan={9} style={{ paddingTop: 0, paddingBottom: 'var(--space-2)' }}>
+          <td colSpan={focus ? 7 : 9} style={{ paddingTop: 0, paddingBottom: 'var(--space-2)' }}>
             <div
               style={{
                 padding: 'var(--space-2)',
@@ -1114,6 +1127,11 @@ function TriageRow({ event: e, sourceTz, clockOffset, checked, onToggle, onIoc, 
                 fontSize: 12,
               }}
             >
+              {focus && (
+                <div style={{ marginBottom: 'var(--space-1)', color: 'var(--muted)' }}>
+                  <strong>Source:</strong> {e.source || '—'} · <strong>Event type:</strong> {e.event_type || '—'}
+                </div>
+              )}
               {e.mitre_technique_id && (
                 <div style={{ marginBottom: 'var(--space-1)', color: 'var(--muted)' }}>
                   <strong>Technique:</strong>{' '}

@@ -4,6 +4,8 @@ import { api } from '../../../api/client.js'
 import { formatLocal, formatLocalShort } from '../../../lib/datetime.js'
 import { ClockOffsetNotice, OffsetMark, fmtOffset } from '../../../components/ClockOffset.jsx'
 import { exhibitBlock } from '../../../components/ExhibitPicker.jsx'
+import FocusFold from '../../../components/FocusFold.jsx'
+import { useFold } from '../../../hooks/useFocus.jsx'
 
 // Defender Import — upload a Microsoft Defender XDR incident PDF ("Evidence
 // and response" export), or parse one already registered as an exhibit (G4),
@@ -63,6 +65,8 @@ export default function DefenderPdfImport() {
   // Saved imports — listed on mount; refreshed after each upload/dispose.
   const [imports, setImports] = useState([])
   const [importsErr, setImportsErr] = useState(null)
+  // Focus (FM5): saved imports fold to one count line.
+  const savedFold = useFold()
 
   const loadImports = useCallback(async () => {
     try {
@@ -275,7 +279,8 @@ export default function DefenderPdfImport() {
         </div>
       )}
 
-      {imports.length > 0 && (
+      <FocusFold {...savedFold} count={imports.length} label="saved imports" />
+      {imports.length > 0 && !savedFold.fold && (
         <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius)', marginBottom: 'var(--space-3)' }}>
           <div style={{
             padding: 'var(--space-2) var(--space-3)', borderBottom: '1px solid var(--border)',

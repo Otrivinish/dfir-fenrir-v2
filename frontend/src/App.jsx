@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useOutletContext, useParams } from 'react-router-dom'
 import { ThemeProvider } from './hooks/useTheme.jsx'
+import { FocusProvider } from './hooks/useFocus.jsx'
 import { AuthProvider, useAuth } from './hooks/useAuth.jsx'
 import { TitleManager } from './hooks/useDocumentTitle.jsx'
 import AppShell from './layouts/AppShell.jsx'
@@ -154,6 +155,7 @@ function RedirectTo({ to }) {
 export default function App() {
   return (
     <ThemeProvider>
+      <FocusProvider>
       <AuthProvider>
         <BrowserRouter>
           <TitleManager />
@@ -291,6 +293,7 @@ export default function App() {
           </Routes>
         </BrowserRouter>
       </AuthProvider>
+      </FocusProvider>
     </ThemeProvider>
   )
 }

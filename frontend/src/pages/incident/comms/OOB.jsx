@@ -3,6 +3,7 @@ import { useOutletContext } from 'react-router-dom'
 import { api } from '../../../api/client.js'
 import { relative, formatLocal } from '../../../lib/datetime.js'
 import { useAuth } from '../../../hooks/useAuth.jsx'
+import { FocusHelp } from '../../../components/FocusFold.jsx'
 
 const CHANNEL_LABELS = {
   personal_mobile: 'Personal Mobile',
@@ -163,7 +164,8 @@ export default function OOB() {
             {darkOp ? 'ACTIVE — communication blackout in effect' : 'Inactive'}
           </span>
         </label>
-        <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 'var(--space-2)', maxWidth: 560 }}>
+        {/* Focus (FM4): the two help paragraphs shrink to ⓘ; the toggle, its state and the passphrase stay. */}
+        <FocusHelp style={{ fontSize: 13, color: 'var(--muted)', marginTop: 'var(--space-2)', maxWidth: 560 }}>
           Shows a warning banner on the incident and blocks every Teams, Slack and alert-mailbox
           message about it (new incident, phase change, severity change, closed). It also skips
           the automatic DNS checks (SPF, DKIM, DMARC) of an analyzed email's sender domain. Each
@@ -173,7 +175,7 @@ export default function OOB() {
           admin test messages. OSINT lookups, IOC enrichment and the email Domain auth check run
           only when you start them and confirm a warning; each is listed in the audit log as
           outbound_manual_lookup. Verify all callers using the passphrase below.
-        </p>
+        </FocusHelp>
         <p className="field-hint" data-dark-decision>
           {inc.dark_operation_decided_at
             ? <>Decision recorded {formatLocal(inc.dark_operation_decided_at)}.</>
@@ -194,11 +196,11 @@ export default function OOB() {
       {/* ── Passphrase ─────────────────────────────────────────────────── */}
       <section>
         <div className="panel-h">Out-of-Band Passphrase</div>
-        <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 'var(--space-3)', maxWidth: 560 }}>
+        <FocusHelp style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 'var(--space-3)', maxWidth: 560 }}>
           Shared verbally to verify caller identity. Format:{' '}
           <code style={{ fontFamily: 'var(--font-mono)' }}>ADJECTIVE-ANIMAL-NNNN</code>.
           Regenerate after each engagement.
-        </p>
+        </FocusHelp>
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
           <code style={{
             fontFamily: 'var(--font-mono)',

@@ -11,6 +11,9 @@ import ContainmentBadge from '../../components/ContainmentBadge.jsx'
 import StakeholderMatrixBanner from '../../components/StakeholderMatrixBanner.jsx'
 import { notificationsChip } from '../../components/NotificationsChip.jsx'
 import { usePhaseTimes } from '../../components/PhaseStepper.jsx'
+import FocusFold from '../../components/FocusFold.jsx'
+import { useFold } from '../../hooks/useFocus.jsx'
+import { useAuth } from '../../hooks/useAuth.jsx'
 
 // Situation board: the incident landing tab. A read-only, one-screen summary built from
 // existing endpoints; every rule (gates, containment state, counts) comes from the API.
@@ -22,6 +25,10 @@ const CATEGORY_ORDER = Object.keys(CATEGORY)
 // Phases in which a missing Contained time is shown as NOT CONTAINED.
 const CONTAINED_BY = ['containment_eradication_recovery', 'post_incident']
 const DESC_LINES = 6
+// Focus mode (FM, docs/focus-mode-slice.md): the board keeps what needs you and trims the rest.
+const FOCUS_DESC_LINES = 1
+const KEY_ROLES = ['incident_commander', 'communications_lead', 'legal_liaison']   // the start-check roles
+const FOCUS_TRIMS = ['milestone times', 'classification detail', 'filled team roles', 'handoff detail', 'description']
 
 // The board's reads, in parallel. A panel lists the keys it needs and shows its own error.
 const LOADS = {
@@ -103,7 +110,7 @@ const nameOf = (data, id) => {
 
 // ── Clocks row ──────────────────────────────────────────────────────────────
 
-function Clocks({ inc, data }) {
+function Clocks({ inc, data, trim }) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 60_000)
@@ -162,6 +169,7 @@ function Clocks({ inc, data }) {
       <dl className="sit-clocks">
         {cells.map(c => {
           const missing = c.key === 'contained_at' && notContained
+          if (trim && !missing) return null
           return (
             <div key={c.key} className={`sit-clock${missing ? ' missing' : ''}`} data-clock={c.key}>
               <dt title={c.title}>{c.label}</dt>
@@ -326,12 +334,13 @@ function ContainmentPanel({ data }) {
   )
 }
 
-function ScopePanel({ data }) {
+function ScopePanel({ data, trim }) {
   return (
     <Panel title="Scope" to="scope" toLabel="Scope" data={data} need={['snapshot', 'scope']}>
       {d => {
         const s = d.snapshot.value
-        const hosts = d.scope.value.items
+        const all = d.scope.value.items
+        const hosts = trim ? all.filter(e => e.containment?.state !== 'done') : all
         return (
           <>
             <div className="sit-counts">
@@ -345,7 +354,7 @@ function ScopePanel({ data }) {
                 </Link>
               )}
             </div>
-            {hosts.length === 0 ? <div className="sit-muted">No entity is marked compromised yet.</div> : (
+            {hosts.length === 0 ? <div className="sit-muted">{trim && all.length ? 'Every compromised system is contained.' : 'No entity is marked compromised yet.'}</div> : (
               <ul className="sit-list">
                 {hosts.slice(0, 5).map(e => (
                   <li key={e.id} data-entity={e.id}>
@@ -355,7 +364,8 @@ function ScopePanel({ data }) {
                 ))}
               </ul>
             )}
-            {s.affected_systems > 5 && <div className="sit-sub">+{s.affected_systems - Math.min(5, hosts.length)} more</div>}
+            {!trim && s.affected_systems > 5 && <div className="sit-sub">+{s.affected_systems - Math.min(5, hosts.length)} more</div>}
+            {trim && hosts.length > 5 && <div className="sit-sub">+{hosts.length - 5} more not contained</div>}
           </>
         )
       }}
@@ -363,15 +373,17 @@ function ScopePanel({ data }) {
   )
 }
 
-function TeamPanel({ data }) {
+function TeamPanel({ data, trim }) {
   const slots = ready(data, 'coverage') ? data.coverage.value.slots || [] : []
   const filled = slots.filter(s => s.assignments.length > 0).length
   return (
     <Panel title="Team" meta={ready(data, 'coverage') && slots.length ? `${filled} of ${slots.length} roles filled` : null}
            to="assignments" toLabel="Team" data={data} need={['coverage']}>
-      {() => slots.length === 0 ? <div className="sit-muted">No operational roles configured.</div> : (
+      {() => slots.length === 0 ? <div className="sit-muted">No operational roles configured.</div>
+        : trim && !slots.some(s => KEY_ROLES.includes(s.role_key) && !s.assignments.length)
+          ? <div className="sit-ok"><span className="sit-ok-mark" aria-hidden="true">✓</span> Key roles filled</div> : (
         <ul className="sit-slots">
-          {slots.map(s => {
+          {slots.filter(s => !trim || (KEY_ROLES.includes(s.role_key) && !s.assignments.length)).map(s => {
             const vacant = s.assignments.length === 0
             return (
               <li key={s.role_id} className={`sit-slot${vacant ? ' vacant' : ''}`} data-role={s.role_key}>
@@ -386,7 +398,7 @@ function TeamPanel({ data }) {
   )
 }
 
-function HandoffPanel({ data }) {
+function HandoffPanel({ data, trim }) {
   return (
     <Panel title="Latest shift handoff" to="handoffs" toLabel="Shift handoffs" data={data} need={['handoffs']}>
       {d => {
@@ -394,13 +406,13 @@ function HandoffPanel({ data }) {
         if (!h) return <div className="sit-muted">No shift handoffs yet.</div>
         return (
           <div className="sit-handoff">
-            <div>
+            {(!trim || h.status !== 'acknowledged') && <div>
               <b>{h.outgoing_username}</b> → <b>{h.incoming_username}</b>
               <span className="sit-sub"> · {formatLocal(h.created_at)} · </span>
               {h.status === 'acknowledged'
                 ? <span className="sit-sub">acknowledged</span>
                 : <span className="sit-warn">awaiting acknowledgement</span>}
-            </div>
+            </div>}
             {h.current_hypothesis
               ? <blockquote className="sit-hypothesis">“{h.current_hypothesis}” <span className="sit-sub">({h.hypothesis_confidence}% confidence)</span></blockquote>
               : <div className="sit-muted">No hypothesis recorded.</div>}
@@ -411,13 +423,15 @@ function HandoffPanel({ data }) {
   )
 }
 
-function TasksPanel({ inc, data }) {
+function TasksPanel({ inc, data, trim, me }) {
   const phase = PHASE_BY_VALUE[inc.phase]
   const tasks = ready(data, 'tasks') && Array.isArray(data.tasks.value) ? data.tasks.value : []
-  const open = tasks.filter(t => t.phase === inc.phase && OPEN.includes(t.status)).sort((a, b) => a.order_index - b.order_index)
+  const rank = t => !trim ? 0 : t.assignee_id === me ? 0 : !t.assignee_id ? 1 : 2
+  const open = tasks.filter(t => t.phase === inc.phase && OPEN.includes(t.status))
+    .sort((a, b) => rank(a) - rank(b) || a.order_index - b.order_index)
   const now = Date.now()
   return (
-    <Panel title="Next tasks" meta={phase ? phase.label : null} to="playbook" toLabel="Playbook" data={data} need={['tasks']}>
+    <Panel title="Next tasks" meta={trim ? 'yours and unassigned first' : phase ? phase.label : null} to="playbook" toLabel="Playbook" data={data} need={['tasks']}>
       {() => {
         if (!tasks.length) return <div className="sit-muted">No playbook applied.</div>
         if (!open.length) return <div className="sit-muted">No open tasks for this phase.</div>
@@ -476,13 +490,14 @@ function EventsPanel({ inc, data }) {
   )
 }
 
-function DescriptionPanel({ inc }) {
+function DescriptionPanel({ inc, trim }) {
+  const max = trim ? FOCUS_DESC_LINES : DESC_LINES
   const lines = (inc.description || '').split('\n')
-  const cut = lines.length > DESC_LINES
+  const cut = lines.length > max
   return (
     <Panel title="Description" to="details" toLabel={cut ? 'Show all' : 'Details'}>
       {() => inc.description?.trim()
-        ? <div className="md-body sit-desc"><ReactMarkdown>{cut ? lines.slice(0, DESC_LINES).join('\n') + '\n\n…' : inc.description}</ReactMarkdown></div>
+        ? <div className="md-body sit-desc"><ReactMarkdown>{cut ? lines.slice(0, max).join('\n') + '\n\n…' : inc.description}</ReactMarkdown></div>
         : <div className="sit-muted">No description.</div>}
     </Panel>
   )
@@ -491,36 +506,44 @@ function DescriptionPanel({ inc }) {
 export default function Situation() {
   const { inc, canEdit, startEdit } = useOutletContext()
   const data = useBoard(inc)
+  const { user } = useAuth()
+  // Focus mode: one fold for the whole board (FOCUS_TRIMS); Show restores the full board.
+  const f = useFold()
+  const trim = f.fold
+  const snap = ready(data, 'snapshot') ? data.snapshot.value : null
+  const scMet = !!snap?.start_checks?.items && snap.start_checks.items.every(i => i.status === 'ok')
+  const notifyUrgent = (snap?.attention?.notifications_due_12h ?? 0) > 0
   // New whenever the incident or the board's data changes: a failed panel then renders again.
   const rk = useMemo(() => ({}), [inc, data])
   return (
     <div className="sit-board">
-      <StakeholderMatrixBanner incidentId={inc.id} rev={inc.updated_at} to="../comms/notifications" />
+      {(!trim || notifyUrgent) && <StakeholderMatrixBanner incidentId={inc.id} rev={inc.updated_at} to="../comms/notifications" />}
       <PanelBoundary title="Classification" resetKey={rk}>
         <section className="panel sit-panel" aria-label="Classification" data-panel="Classification">
           <div className="panel-toolbar">
             <h2 className="panel-h">Classification</h2>
             {canEdit && <button type="button" className="btn" onClick={startEdit}>Edit details</button>}
           </div>
-          <ClassificationStrip inc={inc} />
+          <ClassificationStrip inc={inc} compact={trim} />
         </section>
       </PanelBoundary>
-      <PanelBoundary title="Clocks" resetKey={rk}><Clocks inc={inc} data={data} /></PanelBoundary>
+      <PanelBoundary title="Clocks" resetKey={rk}><Clocks inc={inc} data={data} trim={trim} /></PanelBoundary>
       <div className="sit-grid">
         <div className="sit-col">
-          {inc.status !== 'closed' && <PanelBoundary title="Start checks" resetKey={rk}><StartChecksPanel data={data} /></PanelBoundary>}
+          {inc.status !== 'closed' && !(trim && scMet) && <PanelBoundary title="Start checks" resetKey={rk}><StartChecksPanel data={data} /></PanelBoundary>}
           <PanelBoundary title="Next gate" resetKey={rk}><GatePanel inc={inc} data={data} /></PanelBoundary>
           <PanelBoundary title="Open response actions" resetKey={rk}><ContainmentPanel data={data} /></PanelBoundary>
-          <PanelBoundary title="Scope" resetKey={rk}><ScopePanel data={data} /></PanelBoundary>
+          <PanelBoundary title="Scope" resetKey={rk}><ScopePanel data={data} trim={trim} /></PanelBoundary>
         </div>
         <div className="sit-col">
-          <PanelBoundary title="Team" resetKey={rk}><TeamPanel data={data} /></PanelBoundary>
-          <PanelBoundary title="Latest shift handoff" resetKey={rk}><HandoffPanel data={data} /></PanelBoundary>
-          <PanelBoundary title="Next tasks" resetKey={rk}><TasksPanel inc={inc} data={data} /></PanelBoundary>
+          <PanelBoundary title="Team" resetKey={rk}><TeamPanel data={data} trim={trim} /></PanelBoundary>
+          <PanelBoundary title="Latest shift handoff" resetKey={rk}><HandoffPanel data={data} trim={trim} /></PanelBoundary>
+          <PanelBoundary title="Next tasks" resetKey={rk}><TasksPanel inc={inc} data={data} trim={trim} me={user?.id} /></PanelBoundary>
         </div>
       </div>
       <PanelBoundary title="Key timeline" resetKey={rk}><EventsPanel inc={inc} data={data} /></PanelBoundary>
-      <PanelBoundary title="Description" resetKey={rk}><DescriptionPanel inc={inc} /></PanelBoundary>
+      <PanelBoundary title="Description" resetKey={rk}><DescriptionPanel inc={inc} trim={trim} /></PanelBoundary>
+      <FocusFold {...f} count={FOCUS_TRIMS.length} label={`board details (${FOCUS_TRIMS.join(', ')})`} />
     </div>
   )
 }

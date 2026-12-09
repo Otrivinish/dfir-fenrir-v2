@@ -258,6 +258,7 @@ const CATEGORIES = [
             '**Open Incidents**, recent activity, the **Trend** over the last 30 days, **Analyst Workload**, **Top MITRE Tactics** and **Top Tags**.',
             'A banner while any **Readiness** blocker fails ([[gs-readiness]]), and who is on call.',
             '**+ New incident** opens the intake form ([[gs-first-incident]]).',
+            '**All** / **Mine**: **Mine** keeps the incidents you are assigned to, in any role on **Team** ([[iw-assignments]]).',
           ] },
           { type: 'note', text: 'The page updates live while the connection is up; the green dot in its header shows it.' },
         ],
@@ -273,6 +274,30 @@ const CATEGORIES = [
             'Results are grouped: **Incidents**, **IOCs**, **Entities**, **Timeline**. `Esc` closes them.',
             'You only find what is in incidents you can see ([[gs-roles]]).',
           ] },
+        ],
+      },
+      {
+        id: 'gs-focus',
+        title: 'Focus Mode',
+        tags: ['focus', 'declutter', 'overload', 'noise', 'hide', 'fold', 'more', 'my work', 'quiet'],
+        body: [
+          { type: 'p', text: 'Shows only the open work for your phase and your role, so the rest does not crowd it out: **◎ Focus** in the top bar. Off by default; saved in this browser.' },
+          { type: 'section', title: 'What folds', items: [
+            'Finished work: done actions and tasks, completed or waived deadlines, validated systems, notified stakeholders, clean IOCs, ticked checklist items.',
+            'Reference columns: hashes, sources, **Added by** and similar stay in the detail view.',
+            'Incident sections outside the incident\'s phase ([[inc-phases]]) and your role on it ([[iw-assignments]]) move under **More** in the incident menu.',
+            'Sidebar groups other than **Operate** move under **More**.',
+            'The **Dashboard** lists **My open incidents**: the ones you are assigned to, most severe first. The 30-day metrics stay on **Metrics**.',
+            '**Post-Incident** opens on **Lessons Learned** instead of **Analytics**.',
+            'War Room messages, comments and phase changes go to the bell only. Mentions, handoffs, assignments, legal and stakeholder reminders still pop up.',
+          ] },
+          { type: 'section', title: 'What always shows', items: [
+            'A section that needs you, in any phase: a legal clock or stakeholder notification due within 12 h, a handoff waiting for you, an overdue task of yours, open containment assigned to you, a failed exhibit verification, a vacant Incident Commander.',
+            'Severity, TLP, **DARK OP**, legal clocks, **NOT CONTAINED**, anything overdue and threat-intel badges.',
+            'Pop-ups, side panels, wizards and edit forms: they show everything.',
+          ] },
+          { type: 'note', text: 'Every fold says what it hides, e.g. **Focus: 3 done actions hidden · Show**. **Show** lasts until you leave the page.' },
+          { type: 'note', text: 'Focus changes the screen only. Exports, reports, disclosure packages, the API and MCP are never filtered, and no permission changes.' },
         ],
       },
       {
@@ -1614,7 +1639,7 @@ const CATEGORIES = [
             ['**Reports**',           '`post-incident/reports`',      'Executive Summary and Full Technical Report — see [[pi-reports]]. Disclosure packages are under Evidence ([[pi-le-package]]).'],
             ['**Closure Checklist**', '`post-incident/closure`',      '12 seeded items plus custom rows — see [[pi-closure]].'],
           ] },
-          { type: 'note', text: '**Post-Incident** on its own opens **Analytics**. The Fix links of the gates open the sub-tab that fixes the item. The attack chain is on **ATT&CK & Attribution → Coverage**; the old `post-incident/attack-chain` address opens it there.' },
+          { type: 'note', text: '**Post-Incident** on its own opens **Analytics**, or **Lessons Learned** with focus mode on ([[gs-focus]]). The Fix links of the gates open the sub-tab that fixes the item. The attack chain is on **ATT&CK & Attribution → Coverage**; the old `post-incident/attack-chain` address opens it there.' },
         ],
       },
       {

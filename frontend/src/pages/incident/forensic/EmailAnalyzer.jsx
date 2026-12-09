@@ -10,6 +10,8 @@ import RunRecord from '../../../components/RunRecord.jsx'
 import LocalDateTimePicker from '../../../components/LocalDateTimePicker.jsx'
 import UploadProgress, { useChunkedUpload } from '../../../components/UploadProgress.jsx'
 import { useOutboundConfirm } from '../../../components/OutboundConfirm.jsx'
+import FocusFold, { FocusHelp } from '../../../components/FocusFold.jsx'
+import { useFocus, useFold } from '../../../hooks/useFocus.jsx'
 
 // U8.1 — Email analyzer (phishing triage). One input control: paste raw headers, pick a
 // single .eml/.msg, pick several, or a single .zip of them (multi/zip silently routes to
@@ -60,6 +62,10 @@ export default function EmailAnalyzer() {
   const [exhibitId, setExhibitId] = useState('')
   const [acquiredAt, setAcquiredAt] = useState('')
   const [exhibitsKey, setExhibitsKey] = useState(0)
+  // Focus (FM5): previous analyses fold to one count line (shown while a batch filter is on), and the
+  // Authentication / Received chain / Domain auth check block folds into a <details> after Attachments.
+  const { focus } = useFocus()
+  const histFold = useFold()
 
   const loadHistory = () => api.listEmailAnalyses(incidentId).then(r => setHistory(r.items || [])).catch(() => {})
   useEffect(() => { loadHistory() }, [incidentId])
@@ -157,17 +163,93 @@ export default function EmailAnalyzer() {
   // Imported before, but an event was deleted since: the import adds back only the missing ones.
   const hopsMarked = hops.some(h => h.timeline_event_id)
   const av = a?.auth_verified || null
+  // Focus (FM5): a fired check (red badge or ⚠) stays visible: the folded block opens and its summary is marked.
+  const authWarn = focus && !!a && (
+    [auth.spf, auth.dkim, auth.dmarc].some(v => ['fail', 'softfail'].includes((v || '').toLowerCase()))
+    || (!!av && !av.error && (av.ip_in_spf === false || !av.spf?.found || !av.dmarc?.found || av.dkim?.found === false))
+    || hops.some(h => h.delay_seconds != null && h.delay_seconds < -60))
+  const historyFolded = histFold.fold && !batchFilter
+
+  const authBlock = a && (<>
+    {/* Auth alignment */}
+    <h4 className="panel-h" style={{ marginTop: 'var(--space-4)' }}>Authentication <span style={{ fontWeight: 400, color: 'var(--muted)', fontSize: 12 }}>· header claim vs. live DNS</span></h4>
+    <table className="table" style={{ fontSize: 12, maxWidth: 520 }}>
+      <thead><tr><th>Check</th><th>Header claims</th><th>Live DNS</th><th>Domain</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>SPF</td>
+          <td><AuthBadge value={auth.spf} /></td>
+          <td><LiveSpfBadge av={av} /></td>
+          <td style={{ fontFamily: 'var(--font-mono)' }}>{auth.spf_domain || av?.domain || '—'}</td>
+        </tr>
+        <tr>
+          <td>DKIM</td>
+          <td><AuthBadge value={auth.dkim} /></td>
+          <td><LiveDkimBadge av={av} /></td>
+          <td style={{ fontFamily: 'var(--font-mono)' }}>{auth.dkim_domain || '—'}</td>
+        </tr>
+        <tr>
+          <td>DMARC</td>
+          <td><AuthBadge value={auth.dmarc} /></td>
+          <td><LiveDmarcBadge av={av} /></td>
+          <td>—</td>
+        </tr>
+      </tbody>
+    </table>
+    {av?.error && <div style={{ fontSize: 11, color: 'var(--dim)', marginTop: 4 }}>{av.skipped ? av.error : `Live validation unavailable: ${av.error}`}</div>}
+
+    {/* Hop chain */}
+    <h4 className="panel-h" style={{ marginTop: 'var(--space-4)' }}>Received chain ({hops.length})</h4>
+    {a.headers?.origin_ip && (
+      <div style={{ fontSize: 12, marginBottom: 4 }}>
+        Source IP (connecting client): <strong style={{ fontFamily: 'var(--font-mono)' }}>{a.headers.origin_ip}</strong>
+        {av && !av.error && (
+          av.ip_in_spf === true
+            ? <span style={{ color: 'var(--ok)', marginLeft: 8 }}>✓ authorized by {av.domain}'s live SPF record</span>
+            : av.ip_in_spf === false
+              ? <span style={{ color: 'var(--crit)', marginLeft: 8 }}>⚠ not authorized by {av.domain}'s live SPF record</span>
+              : <span style={{ color: 'var(--muted)', marginLeft: 8 }}>— SPF authorization unknown (record uses a/mx/other mechanisms not evaluated)</span>
+        )}
+      </div>
+    )}
+    {hops.length > 0 && (
+      <table className="table" style={{ fontSize: 12, fontFamily: 'var(--font-mono)' }}>
+        <thead><tr><th>#</th><th>From</th><th>By</th><th>IP</th><th>Timestamp</th><th>Delay</th></tr></thead>
+        <tbody>
+          {hops.map((h, i) => {
+            const suspicious = h.delay_seconds != null && h.delay_seconds < -60
+            return (
+              <tr key={i} style={{ color: suspicious ? 'var(--crit)' : 'inherit' }}>
+                <td>{i + 1}</td>
+                <td>{h.from || '?'}</td>
+                <td>{h.by || '?'}</td>
+                <td>{h.ip || '—'}</td>
+                <td>{h.timestamp || '—'}</td>
+                <td>{h.delay_seconds != null ? `${h.delay_seconds >= 0 ? '+' : ''}${Math.round(h.delay_seconds)}s${suspicious ? ' ⚠' : ''}` : '—'}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    )}
+
+    <DomainAuthCheck
+      incidentId={incidentId}
+      defaultDomain={av?.domain || (auth.spf_domain || auth.dkim_domain || '').split('@').pop()}
+      defaultSelector={auth.dkim_selector || ''}
+    />
+  </>)
 
   return (
     <div className="stack" style={{ gap: 'var(--space-4)' }}>
       <div className="panel" style={{ padding: 'var(--space-3)' }}>
         <h2 className="panel-h">Email <span style={{ fontWeight: 400, color: 'var(--muted)', fontSize: 12 }}>· phishing triage</span></h2>
-        <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: 0 }}>
+        <FocusHelp style={{ fontSize: 12, color: 'var(--muted)', marginTop: 0 }}>
           Paste raw headers/source, or choose one or more <code>.eml</code>/<code>.msg</code> files — or a single{' '}
           <code>.zip</code> of them to analyze as a batch. Parsing, header inspection, and Safelink decoding all
           happen locally — no URL from the message is ever fetched and no attachment is executed. SPF/DMARC/DKIM
           are additionally checked live against the claimed sender domain's own DNS (skipped under Dark Operation or TLP:RED).
-        </p>
+        </FocusHelp>
         {isClosed ? (
           <div style={{ fontSize: 12, color: 'var(--muted)' }} data-email-closed>
             {incidentClosed ? 'Closed incident: past analyses stay readable below. Re-open the incident to analyze email.'
@@ -376,73 +458,7 @@ export default function EmailAnalyzer() {
               </div>
             ))}
 
-          {/* Auth alignment */}
-          <h4 className="panel-h" style={{ marginTop: 'var(--space-4)' }}>Authentication <span style={{ fontWeight: 400, color: 'var(--muted)', fontSize: 12 }}>· header claim vs. live DNS</span></h4>
-          <table className="table" style={{ fontSize: 12, maxWidth: 520 }}>
-            <thead><tr><th>Check</th><th>Header claims</th><th>Live DNS</th><th>Domain</th></tr></thead>
-            <tbody>
-              <tr>
-                <td>SPF</td>
-                <td><AuthBadge value={auth.spf} /></td>
-                <td><LiveSpfBadge av={av} /></td>
-                <td style={{ fontFamily: 'var(--font-mono)' }}>{auth.spf_domain || av?.domain || '—'}</td>
-              </tr>
-              <tr>
-                <td>DKIM</td>
-                <td><AuthBadge value={auth.dkim} /></td>
-                <td><LiveDkimBadge av={av} /></td>
-                <td style={{ fontFamily: 'var(--font-mono)' }}>{auth.dkim_domain || '—'}</td>
-              </tr>
-              <tr>
-                <td>DMARC</td>
-                <td><AuthBadge value={auth.dmarc} /></td>
-                <td><LiveDmarcBadge av={av} /></td>
-                <td>—</td>
-              </tr>
-            </tbody>
-          </table>
-          {av?.error && <div style={{ fontSize: 11, color: 'var(--dim)', marginTop: 4 }}>{av.skipped ? av.error : `Live validation unavailable: ${av.error}`}</div>}
-
-          {/* Hop chain */}
-          <h4 className="panel-h" style={{ marginTop: 'var(--space-4)' }}>Received chain ({hops.length})</h4>
-          {a.headers?.origin_ip && (
-            <div style={{ fontSize: 12, marginBottom: 4 }}>
-              Source IP (connecting client): <strong style={{ fontFamily: 'var(--font-mono)' }}>{a.headers.origin_ip}</strong>
-              {av && !av.error && (
-                av.ip_in_spf === true
-                  ? <span style={{ color: 'var(--ok)', marginLeft: 8 }}>✓ authorized by {av.domain}'s live SPF record</span>
-                  : av.ip_in_spf === false
-                    ? <span style={{ color: 'var(--crit)', marginLeft: 8 }}>⚠ not authorized by {av.domain}'s live SPF record</span>
-                    : <span style={{ color: 'var(--muted)', marginLeft: 8 }}>— SPF authorization unknown (record uses a/mx/other mechanisms not evaluated)</span>
-              )}
-            </div>
-          )}
-          {hops.length > 0 && (
-            <table className="table" style={{ fontSize: 12, fontFamily: 'var(--font-mono)' }}>
-              <thead><tr><th>#</th><th>From</th><th>By</th><th>IP</th><th>Timestamp</th><th>Delay</th></tr></thead>
-              <tbody>
-                {hops.map((h, i) => {
-                  const suspicious = h.delay_seconds != null && h.delay_seconds < -60
-                  return (
-                    <tr key={i} style={{ color: suspicious ? 'var(--crit)' : 'inherit' }}>
-                      <td>{i + 1}</td>
-                      <td>{h.from || '?'}</td>
-                      <td>{h.by || '?'}</td>
-                      <td>{h.ip || '—'}</td>
-                      <td>{h.timestamp || '—'}</td>
-                      <td>{h.delay_seconds != null ? `${h.delay_seconds >= 0 ? '+' : ''}${Math.round(h.delay_seconds)}s${suspicious ? ' ⚠' : ''}` : '—'}</td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          )}
-
-          <DomainAuthCheck
-            incidentId={incidentId}
-            defaultDomain={av?.domain || (auth.spf_domain || auth.dkim_domain || '').split('@').pop()}
-            defaultSelector={auth.dkim_selector || ''}
-          />
+          {!focus && authBlock}
 
           {/* URLs */}
           <h4 className="panel-h" style={{ marginTop: 'var(--space-4)' }}>URLs ({(a.urls || []).length})</h4>
@@ -512,12 +528,24 @@ export default function EmailAnalyzer() {
             </table>
           )}
 
+          {focus && (
+            <details key={a.id} open={authWarn} style={{ marginTop: 'var(--space-4)' }} data-focus-details="email-auth">
+              <summary className="panel-h" style={{ cursor: 'pointer' }}>
+                Authentication &amp; received chain
+                {authWarn && <span style={{ color: 'var(--crit)' }} title="A check in here failed or was flagged"> ⚠</span>}
+                <span style={{ fontWeight: 400, color: 'var(--muted)', fontSize: 12 }}> · SPF/DKIM/DMARC, hops, domain check</span>
+              </summary>
+              {authBlock}
+            </details>
+          )}
+
           <HuntingQueries key={a.id} incidentId={incidentId} analysisId={a.id} />
         </div>
       )}
 
       {/* History */}
-      {history.length > 0 && (
+      {!batchFilter && <FocusFold {...histFold} count={history.length} label="previous analyses" />}
+      {history.length > 0 && !historyFolded && (
         <div className="panel" style={{ padding: 'var(--space-3)' }}>
           <h4 className="panel-h" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
             Previous analyses

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../../api/client.js'
 import { useAuth } from '../../../hooks/useAuth.jsx'
+import { useFold } from '../../../hooks/useFocus.jsx'
+import FocusFold from '../../../components/FocusFold.jsx'
 import { REPORT_SECTIONS, REPORT_SECTION_OPTIONS, TEMPLATE_META, generateReport, generateSkeleton, injectReportSha256 } from '../../../lib/reportTemplates.js'
 
 // ── Lessons & Remediation (report narratives) ───────────────────────────────
@@ -273,6 +275,9 @@ export default function Reports({ inc }) {
   const [downloadTarget, setDownloadTarget] = useState(null)   // history row to download
   const [accessReason,   setAccessReason]   = useState('')
   const [downloading,    setDownloading]    = useState(false)
+  // Focus (FM4): Report History keeps the newest 3 (the API lists newest first); older ones fold.
+  const f = useFold()
+  const HISTORY_KEEP = 3
 
   const loadHistory = useCallback(async () => {
     setHistoryLoading(true)
@@ -872,7 +877,7 @@ export default function Reports({ inc }) {
                 </tr>
               </thead>
               <tbody>
-                {history.map(r => (
+                {(f.fold ? history.slice(0, HISTORY_KEEP) : history).map(r => (
                   <tr key={r.id}>
                     <td>
                       <span className="pill" style={{ fontSize: 10 }}>
@@ -917,6 +922,7 @@ export default function Reports({ inc }) {
             </table>
           </div>
         )}
+        {!historyLoading && <FocusFold {...f} count={Math.max(0, history.length - HISTORY_KEEP)} label="older reports" />}
       </PISection>
 
       {/* Re-download modal — captures mandatory access reason */}

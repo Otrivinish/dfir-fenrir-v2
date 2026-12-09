@@ -361,6 +361,17 @@ textarea.input { min-height: 90px; resize: vertical; font-family: var(--font-bod
   margin-bottom: var(--space-4);
 }
 .status-band.closed { border-left-color: var(--ok); }
+/* The band stays in view while the page scrolls: it carries the phase, legal clocks, TLP and Dark
+   Operation. Only from 760 px, where the rail is a column; below that the rail is one row and a
+   stuck band would eat the screen. IncidentDetail publishes the band's height as --status-band-h
+   so the sticky rail sits under it, not behind it. */
+@media (min-width: 760px) {
+  .status-band { position: sticky; top: 0; z-index: 4; }
+  .incident-detail-wrap .sub-nav {
+    top: calc(var(--status-band-h, 0px) + var(--space-3));
+    max-height: calc(100vh - var(--status-band-h, 0px) - 2 * var(--space-3));
+  }
+}
 .status-band .pills {
   display: flex;
   gap: var(--space-2);

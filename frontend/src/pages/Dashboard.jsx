@@ -9,6 +9,8 @@ import IncidentCreateModal from '../components/IncidentCreateModal.jsx'
 import TagChip from '../components/TagChip.jsx'
 import ReadinessBanner from '../components/ReadinessBanner.jsx'
 import OobContact from '../components/OobContact.jsx'
+import FocusFold from '../components/FocusFold.jsx'
+import { useFold } from '../hooks/useFocus.jsx'
 
 const STALE_DAYS = 7
 const LS_MINE = 'fenrir.dashboard.mine'
@@ -264,7 +266,7 @@ function LegalCell({ deadlines }) {
   )
 }
 
-function IncidentRow({ inc, legal }) {
+function IncidentRow({ inc, legal, showOwner = true }) {
   const [hov, setHov] = useState(false)
   const navigate = useNavigate()
   return (
@@ -295,9 +297,9 @@ function IncidentRow({ inc, legal }) {
       <td style={{ ...TD, whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
         <LegalCell deadlines={legal} />
       </td>
-      <td style={{ ...TD, fontSize: 12, color: 'var(--muted)' }}>
-        {inc.reporter || <span style={{ color: 'var(--dim)' }}>—</span>}
-      </td>
+      {showOwner && <td style={{ ...TD, fontSize: 12, color: 'var(--muted)' }}>
+        {inc.incident_commander || <span style={{ color: 'var(--dim)' }}>—</span>}
+      </td>}
       <td style={{ ...TD, fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap', textAlign: 'right' }}>
         {timeSince(inc.created_at)}
       </td>
@@ -313,6 +315,11 @@ export default function Dashboard() {
   const [summary,   setSummary]   = useState(null)
   const [activity,  setActivity]  = useState(null)
   const [incidents, setIncidents] = useState(null)
+  // Focus mode (FM): the Dashboard becomes "My work" -- open incidents assigned to you, most urgent first;
+  // the portfolio panels fold (they live on Metrics). With no assignment, all open incidents and a note.
+  const f = useFold()
+  const trim = f.fold
+  const [tableFallback, setTableFallback] = useState(false)
   const [loading,   setLoading]   = useState(true)
   const [error,     setError]     = useState('')
 
@@ -341,7 +348,7 @@ export default function Dashboard() {
       const [sum, act, incs, legal, oc, tr, wl, tt, tg] = await Promise.all([
         api.getDashboardSummary(mine),
         api.getDashboardActivity(mine, ACTIVITY_STRIP_COUNT),
-        api.listIncidents({ status: 'open', limit: 50, ...(mine ? { mine: true } : {}) }),
+        api.listIncidents({ status: 'open', limit: 50, ...(mine || trim ? { assigned: 'me' } : {}) }),
         api.getDashboardLegalSummary(mine).catch(() => ({ by_incident: {}, overdue_total: 0 })),
         api.getCurrentOnCall().catch(() => null),
         api.getDashboardTrend(30, mine).catch(() => null),
@@ -349,9 +356,12 @@ export default function Dashboard() {
         api.getDashboardTopTactics(8).catch(() => ({ items: [] })),
         api.getDashboardTopTags('incident', 8).catch(() => ({ items: [] })),
       ])
+      let list = incs.items, fallback = false
+      if (trim && !list.length) { list = (await api.listIncidents({ status: 'open', limit: 50 })).items; fallback = true }
       setSummary(sum)
       setActivity(act.items)
-      setIncidents(incs.items)
+      setIncidents(list)
+      setTableFallback(fallback)
       setLegalByIncident(legal?.by_incident || {})
       setOverdueTotal(legal?.overdue_total || 0)
       setOncall(oc || null)
@@ -365,7 +375,7 @@ export default function Dashboard() {
     } finally {
       setLoading(false)
     }
-  }, [mine])
+  }, [mine, trim])
 
   useEffect(() => { load() }, [load])
 
@@ -442,6 +452,14 @@ export default function Dashboard() {
     return counts
   }, [incidents])
 
+  const tableRows = useMemo(() => {
+    if (!trim || !incidents) return incidents || []
+    const nextLegal = (id) => Math.min(Infinity, ...(legalByIncident[id] || [])
+      .filter(d => d.status === 'pending' || d.status === 'in_progress').map(d => new Date(d.deadline_at).getTime()))
+    return [...incidents].sort((a, b) => SEV_ORDER.indexOf(a.severity) - SEV_ORDER.indexOf(b.severity)
+      || nextLegal(a.id) - nextLegal(b.id) || new Date(a.created_at) - new Date(b.created_at))
+  }, [trim, incidents, legalByIncident])
+
   if (loading && !summary) return (
     <div className="panel"><div className="panel-empty">Loading dashboard…</div></div>
   )
@@ -470,10 +488,13 @@ export default function Dashboard() {
         </div>
         <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center' }}>
           <div style={{ display: 'flex', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', overflow: 'hidden' }}>
-            {[['all', 'All', false], ['mine', 'Mine', true]].map(([id, label, val]) => (
+            {[['all', 'All', false, 'Every incident you can see'],
+              ['mine', 'Mine', true, "Incidents you're assigned to, in any role (Team tab)"]].map(([id, label, val, tip]) => (
               <button
                 key={id}
                 type="button"
+                title={tip}
+                aria-pressed={mine === val}
                 onClick={() => setMinePersist(val)}
                 style={{
                   fontSize: 12, padding: '4px 12px',
@@ -522,6 +543,7 @@ export default function Dashboard() {
           sub="open, need action"
           accent={(summary?.critical_high ?? 0) > 0 ? SEV_PALETTE.critical.text : 'var(--muted)'}
         />
+        {!trim && <>
         <KPICard
           title="Opened 30d"
           value={summary?.opened_30d ?? 0}
@@ -555,9 +577,11 @@ export default function Dashboard() {
           hint="Mean time to contain: Detected (else created) → Contained, last 30 days. Excluded: Contained before Detected."
           accent="var(--accent)"
         />
+        </>}
       </div>
 
       {/* Distribution row — phase / severity / type, derived from open incidents */}
+      {!trim && <>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))', gap: 'var(--space-3)', marginBottom: 'var(--space-4)' }}>
         <DistributionCard
           title="Active Phase"
@@ -587,13 +611,19 @@ export default function Dashboard() {
 
       {/* Trend chart — full-width opened-vs-closed mini bar chart */}
       <TrendChart trend={trend} style={{ marginBottom: 'var(--space-4)' }} />
+      </>}
 
       {/* Open incidents table — full width */}
       <div className="panel" style={{ padding: 0, overflow: 'hidden' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: 'var(--space-3) var(--space-4)' }}>
-          <h2 className="panel-h" style={{ margin: 0 }}>Open Incidents</h2>
+          <h2 className="panel-h" style={{ margin: 0 }}>{trim && !tableFallback ? 'My open incidents' : 'Open Incidents'}</h2>
           <Link to="/incidents" style={{ fontSize: 12, color: 'var(--accent)' }}>View all →</Link>
         </div>
+        {trim && tableFallback && (
+          <div className="sit-sub" style={{ padding: '0 var(--space-4) var(--space-2)' }} data-dash-fallback>
+            You're not assigned to any open incident. Showing all.
+          </div>
+        )}
         {!incidents?.length ? (
           <div className="panel-empty" style={{ padding: 'var(--space-4)' }}>No open incidents</div>
         ) : (
@@ -606,19 +636,22 @@ export default function Dashboard() {
                   <th style={TH}>Severity</th>
                   <th style={TH}>Phase</th>
                   <th style={TH}>Legal</th>
-                  <th style={TH}>Assignee</th>
+                  {!trim && <th style={TH} title="Incident Commander">Owner (IC)</th>}
                   <th style={{ ...TH, textAlign: 'right', paddingRight: 16 }}>Age</th>
                 </tr>
               </thead>
               <tbody>
-                {incidents.map(inc => <IncidentRow key={inc.id} inc={inc} legal={legalByIncident[inc.id]} />)}
+                {tableRows.map(inc => <IncidentRow key={inc.id} inc={inc} legal={legalByIncident[inc.id]} showOwner={!trim} />)}
               </tbody>
             </table>
           </div>
         )}
       </div>
 
+      <FocusFold {...f} count={7} label="portfolio panels (5 metric tiles, distributions, trend, workload, ATT&CK tactics, tags, activity)" />
+
       {/* Bottom row — Analyst Workload + Top Tactics + Top Tags */}
+      {!trim && <>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 'var(--space-4)', marginTop: 'var(--space-4)' }}>
         <WorkloadCard items={workload} />
         <TopTacticsCard items={tactics} />
@@ -643,6 +676,7 @@ export default function Dashboard() {
           </div>
         )}
       </div>
+      </>}
 
       {showActivity && <ActivityModal mine={mine} onClose={() => setShowActivity(false)} />}
 

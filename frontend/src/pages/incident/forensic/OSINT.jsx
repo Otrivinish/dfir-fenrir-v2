@@ -5,6 +5,8 @@ import { useAuth } from '../../../hooks/useAuth.jsx'
 import { formatLocal } from '../../../lib/datetime.js'
 import { csvSafe } from '../../../lib/csvSafe.js'
 import { useOutboundConfirm } from '../../../components/OutboundConfirm.jsx'
+import FocusFold from '../../../components/FocusFold.jsx'
+import { useFold } from '../../../hooks/useFocus.jsx'
 
 // ─── Extraction regexes ───────────────────────────────────────────────────────
 
@@ -287,6 +289,8 @@ export default function OSINTLookup() {
   const [sessionId, setSessionId]     = useState(null)
   const [sessions, setSessions]       = useState([])
   const [correlations, setCorrelations] = useState({})  // { "type:value": IncidentRef[] }
+  // Focus (FM5): saved sessions fold to one count line. The OPSEC warning is on the safety floor.
+  const savedFold = useFold()
 
   useEffect(() => {
     api.osintSources().then(res => {
@@ -656,7 +660,8 @@ export default function OSINTLookup() {
       )}
 
       {/* Previous sessions */}
-      {sessions.length > 0 && (
+      <FocusFold {...savedFold} count={sessions.length} label="saved sessions" />
+      {sessions.length > 0 && !savedFold.fold && (
         <div style={{ marginTop: 'var(--space-5)', borderTop: '1px solid var(--border)', paddingTop: 'var(--space-3)' }}>
           <div style={{ fontWeight: 600, color: 'var(--muted)', fontSize: 12, letterSpacing: '0.05em', marginBottom: 'var(--space-2)' }}>
             SAVED SESSIONS

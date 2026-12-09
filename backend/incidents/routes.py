@@ -12,7 +12,7 @@ import base64
 import json
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Optional, Union
+from typing import Literal, Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import Text, cast, func, select
@@ -23,13 +23,14 @@ from auth.deps import current_user, require_analyst
 from core.database import get_db
 from core.errors import ApiError, ApiErrorBody
 from core.tags import canonical_tag_or_422, normalize_tags
-from incidents.access import (DPO_ROLE_KEY, LEAD_ROLE_KEYS, accessible_filter, get_accessible_incident,
+from incidents.access import (DPO_ROLE_KEY, LEAD_ROLE_KEYS, accessible_filter, assigned_to, get_accessible_incident,
                               held_role_keys, incident_capabilities, is_incident_dpo, is_incident_lead,
                               not_incident_lead, require_incident_person)
 from incidents.gates import GATE_LABEL, GATES, evaluate_gate, gate_state, sign_off_out
 from incidents.phase_history import phase_history
 from incidents.reference import assign as assign_reference
 from incidents.start_checks import evaluate as evaluate_start_checks
+from incidents.attention import rollup as attention_rollup
 from models import (ClosureChecklistItem, Decision, Entity, EntityEvent, EntityFile, Evidence, IOC, Incident,
                     IncidentAssignment, IncidentGateSignOff, IncidentHandoff, OperationalRole, PlaybookTask, RespondAction, Team,
                     TimelineEvent, User, incident_teams, user_team, utcnow)
@@ -246,6 +247,9 @@ async def list_incidents(
     tag:           Optional[str]           = Query(default=None,
                                                    description="Filter by tag (canonical lowercase-dashed); a value with no usable characters is 422 invalid_tag"),
     mine:          bool                    = Query(default=False),
+    assigned:      Optional[Literal["me"]] = Query(default=None, description=(
+        "me: only incidents where you hold an assignment, in any operational role (FM). Unlike mine, "
+        "which keeps the incidents you created.")),
     ref:           Optional[str]           = Query(default=None, max_length=32,
                                                    description="Exact incident reference, e.g. INC-2026-00009 or INC-0002 (case-insensitive)"),
     limit:         int                     = Query(default=50, ge=1, le=200),
@@ -256,7 +260,7 @@ async def list_incidents(
     Restricted to incidents visible to the caller via the team-based access
     filter (admins see all). Optional filters: status, severity, phase, tlp,
     tag (canonical lowercase-dashed), mine (only incidents the caller
-    created) and ref (exact incident reference, legacy INC-NNNN or
+    created), assigned=me (only incidents where the caller holds an assignment) and ref (exact incident reference, legacy INC-NNNN or
     PREFIX-YYYY-NNNNN). Paginate with limit (1-200) and the opaque cursor. Returns
     {items, next_cursor}; each item also carries `incident_commander` (the IC's username, or null).
     """
@@ -269,6 +273,7 @@ async def list_incidents(
     if phase:         stmt = stmt.where(Incident.phase        == phase)
     if tlp:           stmt = stmt.where(Incident.tlp          == tlp)
     if mine:          stmt = stmt.where(Incident.created_by_id == user.id)
+    if assigned:      stmt = stmt.where(assigned_to(user))
     if ref:           stmt = stmt.where(Incident.ref == ref.strip().upper())
     if tag:
         # tags is a `json` list — case-folded whole-tag match against the canonical form.
@@ -611,6 +616,7 @@ async def get_incident_snapshot(
         respond_containment=_respond(("containment",)),
         respond_eradication_recovery=_respond(("eradication", "recovery")),
         decisions=decisions, phase_history=await phase_history(db, inc),
+        attention=await attention_rollup(db, inc, user),
     )
 
 
@@ -793,7 +799,7 @@ async def get_incident_access(
     analyst); remove_own_assignment (analysts and admins)."""
     inc = await get_accessible_incident(db, incident_id, user)
     is_lead, caps = await incident_capabilities(db, user, inc)
-    return IncidentAccess(is_lead=is_lead, capabilities=caps)
+    return IncidentAccess(is_lead=is_lead, capabilities=caps, my_role_keys=await held_role_keys(db, user, inc))
 
 
 # ─── Update ──────────────────────────────────────────────────────────────────

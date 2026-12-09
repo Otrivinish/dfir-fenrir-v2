@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client.js'
+import { useAuth } from '../hooks/useAuth.jsx'
 import { formatLocal } from '../lib/datetime.js'
 
 const SEV_COLOR = { critical: 'var(--crit)', high: 'var(--high)', medium: 'var(--med)', low: 'var(--low)' }
@@ -244,6 +245,7 @@ function IocDatabase() {
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 export default function ThreatIntelHub() {
+  const { user } = useAuth()
   const [summary, setSummary] = useState(null)
   const [tab, setTab]         = useState('matches')  // 'matches' | 'iocs'
 
@@ -260,9 +262,12 @@ export default function ThreatIntelHub() {
             Cross-incident threat intelligence — matched IOCs and global feed database.
           </p>
         </div>
-        <Link to="/settings/threat-intel" className="btn ghost" style={{ alignSelf: 'flex-start' }}>
-          Manage Feeds ↗
-        </Link>
+        {/* Settings → Feeds is admin-only (RequireAdmin); an analyst would be bounced to Account. */}
+        {user?.role === 'admin' && (
+          <Link to="/settings/threat-intel" className="btn ghost" style={{ alignSelf: 'flex-start' }}>
+            Manage Feeds ↗
+          </Link>
+        )}
       </div>
 
       {/* KPI strip */}

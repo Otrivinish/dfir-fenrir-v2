@@ -6,6 +6,8 @@ import { useDialogFocus } from '../../hooks/useDialogFocus.js'
 import { formatLocal } from '../../lib/datetime.js'
 import { ExhibitPill, FileHash, FileReasonModal, RegisterExhibitModal, fileRefsMessage } from '../../components/SupportingFile.jsx'
 import { CaptureFields, CaptureRecord, EMPTY_CAPTURE, captureBody, captureFrom, captureSummary } from '../../components/FileCapture.jsx'
+import { FocusHelp } from '../../components/FocusFold.jsx'
+import { useFocus } from '../../hooks/useFocus.jsx'
 
 // Incident "Files" store — a working area for NON-malicious supporting material
 // (screenshots, raw logs, notes). Shares one encrypted store with entity files;
@@ -53,6 +55,9 @@ export default function Files() {
   const [uploadOpen, setUploadOpen] = useState(false)  // S5: the upload dialog (files + capture details)
   const [detailId, setDetailId]     = useState(null)   // S5: file in the details dialog (capture record, links)
   const { user: me } = useAuth()
+  // Focus (FM5): Size, SHA-256 and Added by fold (SHA-256 is in Details). Report and Exhibit stay: their
+  // Include / Register as exhibit controls live only there (rule 6, trim information, not controls).
+  const { focus } = useFocus()
 
   const load = useCallback(async () => {
     setError(null)
@@ -160,13 +165,13 @@ export default function Files() {
         )}
       </div>
 
-      <p style={{ fontSize: 12, color: 'var(--dim)', marginBottom: 'var(--space-3)' }}>
+      <FocusHelp style={{ fontSize: 12, color: 'var(--dim)', marginBottom: 'var(--space-3)' }}>
         Working store for non-malicious supporting material. Encrypted at rest and hashed (SHA-256) on upload.
         Not chain-of-custody evidence — use <b>Register as exhibit</b> when a file must become one — and not for
         suspected-malicious samples (Artifacts). Record how a screenshot was captured, and <b>Link</b> a file to the
         exhibit, timeline event or IOC it corroborates, in <b>Details</b>. Rename and delete ask for a reason; a file
         a report, case note, exhibit, link or entity relies on can't be deleted.
-      </p>
+      </FocusHelp>
 
       {error && (
         <div className="alert error" role="alert">
@@ -189,10 +194,10 @@ export default function Files() {
             <tr>
               <th style={{ minWidth: 180 }}>Name</th>
               <th style={{ width: 80 }}>Type</th>
-              <th style={{ width: 90 }}>Size</th>
-              <th style={{ width: 110 }}>SHA-256</th>
+              {!focus && <th style={{ width: 90 }}>Size</th>}
+              {!focus && <th style={{ width: 110 }}>SHA-256</th>}
               <th style={{ width: 150 }}>Added</th>
-              <th style={{ width: 130 }}>Added by</th>
+              {!focus && <th style={{ width: 130 }}>Added by</th>}
               <th style={{ width: 150 }}>Entity</th>
               <th style={{ width: 120 }}>Report</th>
               <th style={{ width: 130 }}>Exhibit</th>
@@ -212,15 +217,15 @@ export default function Files() {
                   )}
                 </td>
                 <td><span className="pill" style={{ fontSize: 10 }}>{fileType(f)}</span></td>
-                <td style={{ fontSize: 12, color: 'var(--muted)', fontFamily: 'var(--font-mono)' }}>{fmtSize(f.file_size)}</td>
-                <td><FileHash file={f} /></td>
+                {!focus && <td style={{ fontSize: 12, color: 'var(--muted)', fontFamily: 'var(--font-mono)' }}>{fmtSize(f.file_size)}</td>}
+                {!focus && <td><FileHash file={f} /></td>}
                 <td
                   title={formatLocal(f.uploaded_at)}
                   style={{ fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--muted)' }}
                 >
                   {formatLocal(f.uploaded_at).slice(0, 16)}
                 </td>
-                <td style={{ fontSize: 12, color: 'var(--muted)' }}>{f.uploaded_by_username || '—'}</td>
+                {!focus && <td style={{ fontSize: 12, color: 'var(--muted)' }}>{f.uploaded_by_username || '—'}</td>}
                 <td style={{ fontSize: 12 }}>
                   {f.entity_name
                     ? <span className="pill" title={`Linked to ${f.entity_name}`}>{f.entity_name}</span>

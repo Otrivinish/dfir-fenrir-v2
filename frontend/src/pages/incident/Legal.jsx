@@ -3,6 +3,8 @@ import { useOutletContext } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { api } from '../../api/client.js'
 import LocalDateTimePicker from '../../components/LocalDateTimePicker.jsx'
+import FocusFold from '../../components/FocusFold.jsx'
+import { useFold } from '../../hooks/useFocus.jsx'
 import { formatLocal } from '../../lib/datetime.js'
 
 // ── Constants ──────────────────────────────────────────────────────────────────
@@ -38,6 +40,8 @@ const STATUS_COLORS  = {
   completed:   'var(--ok)',
   waived:      'var(--dim)',
 }
+// Focus (FM4): completed and waived deadlines fold; open ones (and every clock) always show.
+const isDone = d => d.status === 'completed' || d.status === 'waived'
 
 // ── Countdown helpers ──────────────────────────────────────────────────────────
 
@@ -684,6 +688,7 @@ export default function Legal() {
   const [error,        setError]        = useState(null)
   const [showAdd,      setShowAdd]      = useState(false)
   const [showMoreInit, setShowMoreInit] = useState(false)
+  const f = useFold()
 
   const load = useCallback(async () => {
     setError(null)
@@ -785,7 +790,7 @@ export default function Legal() {
                 {REG_LABELS[reg] || reg}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-                {items.sort((a, b) => new Date(a.deadline_at) - new Date(b.deadline_at)).map(d => (
+                {(f.fold ? items.filter(d => !isDone(d)) : items).sort((a, b) => new Date(a.deadline_at) - new Date(b.deadline_at)).map(d => (
                   <DeadlineCard
                     key={d.id}
                     d={d}
@@ -797,6 +802,7 @@ export default function Legal() {
                   />
                 ))}
               </div>
+              <FocusFold {...f} count={items.filter(isDone).length} label="completed or waived deadlines" />
             </div>
           ))}
 

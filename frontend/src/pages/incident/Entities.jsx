@@ -10,6 +10,7 @@ import EntityGraph from './entities/EntityGraph.jsx'
 import ConnectModal from './entities/ConnectModal.jsx'
 import BulkImportModal from './entities/BulkImportModal.jsx'
 import ContainmentBadge from '../../components/ContainmentBadge.jsx'
+import { useFocus } from '../../hooks/useFocus.jsx'
 
 const ENTITY_TYPES = [
   { value: 'host',          label: 'Host'          },
@@ -56,6 +57,8 @@ export default function Entities() {
   // L2 (R43): a viewer gets no write controls (the API refuses them); ro = closed or viewer.
   const viewer = user?.role === 'viewer'
   const ro = isClosed || viewer
+  // Focus (FM5): the table view drops the Added column; the graph view and the drawer are unchanged.
+  const { focus } = useFocus()
 
   const [items, setItems]           = useState([])
   const [relations, setRelations]   = useState([])
@@ -301,7 +304,7 @@ export default function Entities() {
                 <th>Name</th>
                 <th style={{ width: 130 }}>Criticality</th>
                 <th style={{ width: 120 }}>Compromised</th>
-                <th style={{ width: 140 }}>Added</th>
+                {!focus && <th style={{ width: 140 }}>Added</th>}
                 <th className="actions">Actions</th>
               </tr>
             </thead>
@@ -401,9 +404,11 @@ export default function Entities() {
                         <ContainmentBadge containment={ent.containment} />
                       </div>
                     </td>
-                    <td title={formatLocal(ent.added_at)} style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--muted)' }}>
-                      {formatLocal(ent.added_at).slice(0, 16)}
-                    </td>
+                    {!focus && (
+                      <td title={formatLocal(ent.added_at)} style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--muted)' }}>
+                        {formatLocal(ent.added_at).slice(0, 16)}
+                      </td>
+                    )}
                     <td className="actions" onClick={(e) => e.stopPropagation()}>
                       <span className="row-actions">
                         {canContain && (() => {

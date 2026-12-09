@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { notifyUnauthorized } from '../api/client.js'
 import { useAuth } from '../hooks/useAuth.jsx'
+import { useFocus } from '../hooks/useFocus.jsx'
+import { TOAST_MUTED } from '../lib/focus.js'
 
 function wsBase() {
   return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host
@@ -32,6 +34,11 @@ export default function ToastContainer() {
   const { sessionEpoch } = useAuth()    // SE: reconnect the socket after signing in again
   const [toasts, setToasts] = useState([])
   const timers = useRef({})
+  // Focus mode mutes the chatty types (lib/focus.js); they still reach the bell. A ref, so toggling
+  // focus doesn't reconnect the socket.
+  const { focus } = useFocus()
+  const focusRef = useRef(focus)
+  useEffect(() => { focusRef.current = focus }, [focus])
 
   const dismiss = useCallback((id) => {
     clearTimeout(timers.current[id])
@@ -55,7 +62,8 @@ export default function ToastContainer() {
       try {
         // Frame: {type: 'notification', notification: <same shape as GET /api/notifications items>}
         const msg = JSON.parse(ev.data)
-        if (msg.type === 'notification' && msg.notification) addToast(msg.notification)
+        if (msg.type === 'notification' && msg.notification
+            && !(focusRef.current && TOAST_MUTED.has(msg.notification.type))) addToast(msg.notification)
       } catch {}
     }
 

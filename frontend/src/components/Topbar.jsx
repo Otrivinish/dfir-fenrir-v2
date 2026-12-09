@@ -5,18 +5,17 @@ import ThemePicker from './ThemePicker.jsx'
 import TimezonePicker from './TimezonePicker.jsx'
 import NotificationBell from './NotificationBell.jsx'
 import GlobalSearch from './GlobalSearch.jsx'
+import FocusToggle from './FocusToggle.jsx'
+import { NAV_GROUPS, FOOT_NAV, activeTarget } from './Sidebar.jsx'
 
-const CRUMB_FOR = {
-  '/':          'DASHBOARD',
-  '/incidents': 'INCIDENTS',
-  '/team':      'TEAM',
-  '/settings':  'SETTINGS',
-}
+// The crumb is the label of the sidebar link that is lit for this path (the same most-specific
+// match), so the two never disagree. A path no link covers shows its first segment.
+const CRUMB_LINKS = [...NAV_GROUPS.flatMap(g => g.items), ...FOOT_NAV]
 
 function crumbFromPath(pathname) {
-  if (CRUMB_FOR[pathname]) return CRUMB_FOR[pathname]
-  const seg = '/' + (pathname.split('/').filter(Boolean)[0] || '')
-  return CRUMB_FOR[seg] || pathname.toUpperCase()
+  const to = activeTarget(CRUMB_LINKS, pathname)
+  if (to) return CRUMB_LINKS.find(l => l.to === to).label.toUpperCase()
+  return (pathname.split('/').filter(Boolean)[0] || '').replace(/-/g, ' ').toUpperCase()
 }
 
 export default function Topbar() {
@@ -39,7 +38,6 @@ export default function Topbar() {
   return (
     <header className="topbar" ref={barRef}>
       <span className="crumb">FENRIR // <b>{here}</b></span>
-      <span className="topbar-tag">Operational</span>
 
       {/* Bell sits left of the search bar — distinct from the top-right cluster */}
       <NotificationBell />
@@ -47,6 +45,7 @@ export default function Topbar() {
       <GlobalSearch />
 
       <div className="topbar-right">
+        <FocusToggle />
         <TimezonePicker variant="inline" />
         <ThemePicker variant="inline" />
         <button className="icon-btn" type="button" onClick={signOut} title="Sign out" aria-label="Sign out">⏻</button>

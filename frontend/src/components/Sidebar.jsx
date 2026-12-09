@@ -1,6 +1,8 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth.jsx'
+import { useFocus } from '../hooks/useFocus.jsx'
+import { SIDEBAR_KEEP } from '../lib/focus.js'
 
 // Global navigation in groups (D5, ignore/ir-workflow-audit-2026-10-01.md). `roles` lists who
 // sees a link and mirrors the backend guard on that page's API: require_analyst = admin + analyst,
@@ -8,7 +10,7 @@ import { useAuth } from '../hooks/useAuth.jsx'
 const ANALYST = ['admin', 'analyst']
 const ADMIN = ['admin']
 
-const NAV_GROUPS = [
+export const NAV_GROUPS = [
   { label: 'Operate', items: [
     { to: '/',             label: 'Dashboard',       icon: '▣', end: true, roles: ANALYST },
     { to: '/incidents',    label: 'Incidents',       icon: '⚠' },
@@ -40,7 +42,7 @@ const NAV_GROUPS = [
   ] },
 ]
 
-const FOOT_NAV = [
+export const FOOT_NAV = [
   { to: '/help',             label: 'Help',    icon: '?' },
   { to: '/settings/account', label: 'Account', icon: '◍' },
 ]
@@ -49,7 +51,7 @@ const allowed = (item, role) => !item.roles || item.roles.includes(role)
 
 // Exactly one link is active: the most specific match wins, so /settings/account lights
 // Account and not Settings as well (NavLink would mark both).
-function activeTarget(links, pathname) {
+export function activeTarget(links, pathname) {
   let best = null
   for (const l of links) {
     const hit = l.end ? pathname === l.to : pathname === l.to || pathname.startsWith(`${l.to}/`)
@@ -86,6 +88,21 @@ export default function Sidebar({ collapsed, onToggle }) {
     () => activeTarget([...groups.flatMap(g => g.items), ...FOOT_NAV], pathname),
     [groups, pathname])
 
+  // Focus mode (FM): only the Operate group stays; the others fold into "More", in their usual
+  // order. The link you're on stays visible while More is closed.
+  const { focus } = useFocus()
+  const [moreOpen, setMoreOpen] = useState(false)
+  const shown = focus ? groups.filter(g => SIDEBAR_KEEP.has(g.label)) : groups
+  const folded = focus ? groups.filter(g => !SIDEBAR_KEEP.has(g.label)) : []
+  const foldedCount = folded.reduce((n, g) => n + g.items.length, 0)
+  const foldedActive = folded.flatMap(g => g.items).find(i => i.to === active)
+  const renderGroup = (g) => (
+    <div key={g.label} className="sb-group" role="group" aria-label={g.label}>
+      <div className="sb-group-label" aria-hidden="true">{g.label}</div>
+      {g.items.map(item => <NavItem key={item.to} item={item} active={item.to === active} />)}
+    </div>
+  )
+
   return (
     <aside className={`sb ${collapsed ? 'collapsed' : ''}`} aria-label="Primary navigation">
       <div className="sb-brand">
@@ -102,12 +119,23 @@ export default function Sidebar({ collapsed, onToggle }) {
       </div>
 
       <nav className="sb-nav" aria-label="Sections">
-        {groups.map(g => (
-          <div key={g.label} className="sb-group" role="group" aria-label={g.label}>
-            <div className="sb-group-label" aria-hidden="true">{g.label}</div>
-            {g.items.map(item => <NavItem key={item.to} item={item} active={item.to === active} />)}
+        {shown.map(renderGroup)}
+        {folded.length > 0 && (
+          <div className="sb-group" role="group" aria-label="More" data-sb-more>
+            <button
+              type="button"
+              className="nav-item sb-more"
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen(o => !o)}
+              title={`More (${foldedCount})`}
+            >
+              <span className="nav-icon" aria-hidden="true">{moreOpen ? '▾' : '▸'}</span>
+              <span className="nav-label">More ({foldedCount})</span>
+            </button>
+            {!moreOpen && foldedActive && <NavItem item={foldedActive} active />}
           </div>
-        ))}
+        )}
+        {moreOpen && folded.map(renderGroup)}
       </nav>
 
       <nav className="sb-nav sb-nav-foot" aria-label="Help and account">
@@ -115,7 +143,6 @@ export default function Sidebar({ collapsed, onToggle }) {
       </nav>
 
       <div className="sb-foot">
-        <span className="stat-dot" aria-hidden="true" title="System operational" />
         <div className="who">
           <span className="who-name">{user?.username || '—'}</span>
           <span className="who-role">{user?.role || ''}</span>

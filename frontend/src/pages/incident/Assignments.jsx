@@ -3,6 +3,8 @@ import { useOutletContext } from 'react-router-dom'
 import { api } from '../../api/client.js'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { formatLocal } from '../../lib/datetime.js'
+import FocusFold from '../../components/FocusFold.jsx'
+import { useFocus, useFold } from '../../hooks/useFocus.jsx'
 
 // The Incident Commander / Deputy role keys (backend incidents/access.py LEAD_ROLE_KEYS).
 // Who may assign or remove them is the API's `assign_lead_roles` capability, not a rule here.
@@ -26,6 +28,8 @@ function pickerLabel(u, profile, onCallId) {
 function RoleCoverage({ incidentId, refreshKey }) {
   const [slots, setSlots]   = useState(null)
   const [error, setError]   = useState(null)
+  // Focus (FM4): only vacant roles show; the filled ones fold behind one line.
+  const f = useFold()
 
   useEffect(() => {
     api.getRosterCoverage(incidentId)
@@ -51,9 +55,13 @@ function RoleCoverage({ incidentId, refreshKey }) {
         <div style={{ fontSize: 12, color: 'var(--dim)' }}>Loading…</div>
       )}
 
-      {slots !== null && (
+      {slots !== null && f.fold && slots.length > 0 && vacant.length === 0 && (
+        <div data-coverage-all-filled style={{ fontSize: 12, color: 'var(--dim)' }}>All roles filled.</div>
+      )}
+
+      {slots !== null && !(f.fold && vacant.length === 0) && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 'var(--space-2)' }}>
-          {slots.map(slot => {
+          {(f.fold ? vacant : slots).map(slot => {
             const isFilled = slot.assignments.length > 0
             return (
               <div key={slot.role_id} style={{
@@ -92,6 +100,7 @@ function RoleCoverage({ incidentId, refreshKey }) {
           {vacant.length > 0 && ` · ${vacant.length} vacant`}
         </div>
       )}
+      <FocusFold {...f} count={filled.length} label="filled roles" />
     </div>
   )
 }
@@ -238,6 +247,7 @@ function Avatar({ username }) {
 
 function AssignmentCard({ assignment, isLeadRole, currentUser, capabilities, isClosed, onRemoved }) {
   const [removing, setRemoving] = useState(false)
+  const { focus } = useFocus()   // Focus (FM5): the card keeps name and role; the "Assigned … by …" line goes
 
   // Rights come from GET …/access: an IC / Deputy assignment needs assign_lead_roles (the
   // lead, or the creator / today's on-call while the incident has no lead, so a dead slot
@@ -290,10 +300,12 @@ function AssignmentCard({ assignment, isLeadRole, currentUser, capabilities, isC
             {assignment.notes}
           </div>
         )}
+        {!focus && (
         <div style={{ fontSize: 11, color: 'var(--dim)', marginTop: 4 }}>
           Assigned {formatLocal(assignment.assigned_at)}
           {assignment.assigned_by_username && ` by ${assignment.assigned_by_username}`}
         </div>
+        )}
       </div>
       {canRemove && (
         <button

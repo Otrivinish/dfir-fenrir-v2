@@ -5,6 +5,8 @@ import { api } from '../../api/client.js'
 import { PHASE, labelOf } from '../../lib/incidentVocab.js'
 import { formatLocal } from '../../lib/datetime.js'
 import LocalDateTimePicker from '../../components/LocalDateTimePicker.jsx'
+import FocusFold from '../../components/FocusFold.jsx'
+import { useFold } from '../../hooks/useFocus.jsx'
 
 const STATUS_LABEL = {
   open:         'Open',
@@ -95,6 +97,14 @@ export default function Playbook() {
   const totalDone  = tasks.filter(t => t.status === 'done').length
   const totalTasks = tasks.length
   const progress   = totalTasks > 0 ? Math.round((totalDone / totalTasks) * 100) : 0
+
+  // Focus (FM4): only the incident's current phase shows tasks, and only its open ones; the other phase
+  // groups shrink to their header line. An overdue task always shows (safety floor). One fold line counts
+  // every hidden task; Show restores the plan.
+  const f = useFold()
+  const focusTasks = (g) => g.tasks.filter(t => t.overdue
+    || (g.phase === inc.phase && t.status !== 'done' && t.status !== 'skipped'))
+  const foldCount  = groups.reduce((n, g) => n + g.tasks.length - focusTasks(g).length, 0)
 
   const patchTask = async (task, payload, what) => {
     setBusy(true); setError(null)
@@ -187,7 +197,7 @@ export default function Playbook() {
         </div>
       )}
 
-      {!loading && !isClosed && !viewer && openSuggestions.length > 0 && (
+      {!loading && !isClosed && !viewer && openSuggestions.length > 0 && !(f.fold && totalTasks > 0) && (
         <div className="pb-suggest" role="note" aria-labelledby="pb-suggest-head">
           <span id="pb-suggest-head" className="pb-suggest-head">
             Suggested for {labelOf('incident_type', inc.incident_type)}:
@@ -218,7 +228,7 @@ export default function Playbook() {
         groups.map(g => (
           <PhaseGroup
             key={g.phase}
-            group={g}
+            group={f.fold ? { ...g, tasks: focusTasks(g) } : g}
             users={users}
             usernameOf={usernameOf}
             onStatusChange={onStatusChange}
@@ -231,6 +241,7 @@ export default function Playbook() {
           />
         ))
       )}
+      <FocusFold {...f} count={foldCount} label="done, skipped or other-phase tasks" />
 
       {!loading && archived.length > 0 && <ArchivedTasks tasks={archived} usernameOf={usernameOf} />}
 
@@ -296,7 +307,7 @@ function PhaseGroup({ group, users, usernameOf, onStatusChange, onAssigneeChange
           {group.done}/{group.total}
         </span>
       </h3>
-      <ul className="pb-task-list">
+      {group.tasks.length > 0 && <ul className="pb-task-list">
         {group.tasks.map(t => (
           <li key={t.id} className="pb-task-row">
             <div>
@@ -388,7 +399,7 @@ function PhaseGroup({ group, users, usernameOf, onStatusChange, onAssigneeChange
             </div>
           </li>
         ))}
-      </ul>
+      </ul>}
     </div>
   )
 }

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { NavLink, Outlet, useOutletContext } from 'react-router-dom'
+import { NavLink, Navigate, Outlet, useLocation, useOutletContext } from 'react-router-dom'
 import { api } from '../../api/client.js'
 import { useAuth } from '../../hooks/useAuth.jsx'
+import { useFocus, useFold } from '../../hooks/useFocus.jsx'
+import FocusFold from '../../components/FocusFold.jsx'
 import { formatLocal } from '../../lib/datetime.js'
 import Analytics from './post_incident/Analytics.jsx'
 import Reports, { LR_FIELDS, LR_REMEDIATION } from './post_incident/Reports.jsx'
@@ -34,6 +36,7 @@ function ClosureChecklist({ inc, viewer }) {
   const [adding,    setAdding]    = useState(false)
   const [newLabel,  setNewLabel]  = useState('')
   const [creating,  setCreating]  = useState(false)
+  const f = useFold()
 
   const load = useCallback(async () => {
     try {
@@ -130,6 +133,9 @@ function ClosureChecklist({ inc, viewer }) {
 
   const checked = items.filter(i => i.checked || i.not_applicable).length   // N/A counts as done (Gate 2)
   const pct     = items.length ? Math.round((checked / items.length) * 100) : 0
+  // Focus (FM4): ticked and N/A items fold (the progress bar still counts them); a row with an error stays.
+  const isOpen  = i => !(i.checked || i.not_applicable) || !!rowError[i.id]
+  const folded  = items.filter(i => !isOpen(i)).length
 
   return (
     <div className="pi-checklist">
@@ -186,7 +192,7 @@ function ClosureChecklist({ inc, viewer }) {
       )}
 
       <ul className="pi-checklist-list">
-        {items.map(item => (
+        {(f.fold ? items.filter(isOpen) : items).map(item => (
           <ChecklistRow
             key={item.id}
             item={item}
@@ -201,6 +207,7 @@ function ClosureChecklist({ inc, viewer }) {
           />
         ))}
       </ul>
+      <FocusFold {...f} count={folded} label="done or N/A checklist items" />
     </div>
   )
 }
@@ -978,6 +985,11 @@ function LessonsLearned({ inc, viewer }) {
 
 export default function PostIncident() {
   const ctx = useOutletContext()
+  // Focus (FM5, D6): the bare post-incident address opens Lessons Learned instead of App.jsx's index
+  // redirect to Analytics. An explicit sub-tab in the URL still wins; the tab strip is unchanged.
+  const { focus } = useFocus()
+  const { pathname } = useLocation()
+  const bare = /\/post-incident\/?$/.test(pathname)
   return (
     <div className="pi-root">
       <nav className="pi-tab-bar" aria-label="Post-Incident sections">
@@ -989,7 +1001,7 @@ export default function PostIncident() {
         ))}
       </nav>
       <div className="pi-content">
-        <Outlet context={ctx} />
+        {focus && bare ? <Navigate to="lessons" replace /> : <Outlet context={ctx} />}
       </div>
     </div>
   )

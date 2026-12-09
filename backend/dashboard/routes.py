@@ -1,4 +1,5 @@
 from datetime import timedelta, timezone
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select, func, cast, Date
@@ -6,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.deps import require_analyst
 from core.database import get_db
-from incidents.access import accessible_filter
+from incidents.access import accessible_filter, assigned_to
 from models import (
     Evidence, IOC, Incident, IncidentAssignment, RegulatoryDeadline,
     RespondAction, TimelineEvent, User, utcnow,
@@ -25,6 +26,9 @@ def _minutes(td) -> float:
 @router.get("/summary")
 async def dashboard_summary(
     mine: bool = Query(default=False),
+    assigned: Optional[Literal["me"]] = Query(default=None, description=(
+        "me: only incidents where you hold an assignment, in any operational role (FM). mine keeps the "
+        "incidents you created.")),
     user: User = Depends(require_analyst),
     db:   AsyncSession = Depends(get_db),
 ):
@@ -48,6 +52,8 @@ async def dashboard_summary(
     mine_filter = [accessible_filter(user)]
     if mine:
         mine_filter.append(Incident.created_by_id == user.id)
+    if assigned:
+        mine_filter.append(assigned_to(user))
 
     # Open incidents by severity
     open_rows = (await db.execute(
@@ -136,6 +142,9 @@ async def dashboard_summary(
 @router.get("/activity")
 async def dashboard_activity(
     mine:  bool = Query(default=False),
+    assigned: Optional[Literal["me"]] = Query(default=None, description=(
+        "me: only incidents where you hold an assignment, in any operational role (FM). mine keeps the "
+        "incidents you created.")),
     limit: int  = Query(default=50, ge=1, le=200),
     user:  User = Depends(require_analyst),
     db:    AsyncSession = Depends(get_db),
@@ -147,6 +156,8 @@ async def dashboard_activity(
     inc_filter = [accessible_filter(user)]
     if mine:
         inc_filter.append(Incident.created_by_id == user.id)
+    if assigned:
+        inc_filter.append(assigned_to(user))
 
     items: list[dict] = []
 
@@ -289,6 +300,9 @@ async def dashboard_activity(
 @router.get("/legal-summary")
 async def dashboard_legal_summary(
     mine: bool = Query(default=False),
+    assigned: Optional[Literal["me"]] = Query(default=None, description=(
+        "me: only incidents where you hold an assignment, in any operational role (FM). mine keeps the "
+        "incidents you created.")),
     user: User = Depends(require_analyst),
     db:   AsyncSession = Depends(get_db),
 ):
@@ -297,6 +311,8 @@ async def dashboard_legal_summary(
     inc_filter = [accessible_filter(user)]
     if mine:
         inc_filter.append(Incident.created_by_id == user.id)
+    if assigned:
+        inc_filter.append(assigned_to(user))
 
     rows = (await db.execute(
         select(
@@ -333,6 +349,9 @@ async def dashboard_legal_summary(
 async def dashboard_trend(
     days: int  = Query(default=30, ge=1, le=365),
     mine: bool = Query(default=False),
+    assigned: Optional[Literal["me"]] = Query(default=None, description=(
+        "me: only incidents where you hold an assignment, in any operational role (FM). mine keeps the "
+        "incidents you created.")),
     user: User = Depends(require_analyst),
     db:   AsyncSession = Depends(get_db),
 ):
@@ -341,6 +360,8 @@ async def dashboard_trend(
     mine_filter = [accessible_filter(user)]
     if mine:
         mine_filter.append(Incident.created_by_id == user.id)
+    if assigned:
+        mine_filter.append(assigned_to(user))
 
     # Opened per day — group by DATE(created_at).
     opened_rows = (await db.execute(

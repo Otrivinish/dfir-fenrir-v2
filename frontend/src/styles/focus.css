@@ -1,0 +1,68 @@
+/*
+  Focus mode (slice FM, docs/focus-mode-slice.md): the topbar toggle, the fold line, and the CSS-only
+  folds keyed on <html data-focus="on">. Token-only; DOM is the same in every theme.
+*/
+
+.focus-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+.focus-toggle:hover { color: var(--accent); border-color: var(--accent); }
+.focus-toggle[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* "Focus: n … hidden · Show" (FocusFold.jsx). */
+.focus-fold {
+  font-size: 12px;
+  color: var(--muted);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  margin: var(--space-2) 0 var(--space-3);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.focus-fold .btn-link { color: var(--accent); }
+
+.focus-help-i { display: inline-block; margin: 0 0 var(--space-2); text-decoration: none; }
+
+/* Sidebar "More" (Sidebar.jsx): a nav-item-sized toggle for the folded groups. */
+.sb-more {
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-left: 2px solid transparent;
+  font-family: var(--font-body);
+  text-align: left;
+}
+.sb.collapsed .sb-more { border-left: none; }
+
+/* Incident rail "More" (IncidentRail.jsx): a rail-item-sized toggle for the folded sections. */
+.sub-more {
+  background: transparent;
+  border: none;
+  border-left: 2px solid transparent;     /* as .sub-item, so the label lines up with the links */
+  font-family: var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* CSS-only folds: decoration that carries no count (presence, read-only tag rows). */
+:root[data-focus="on"] .focus-hide { display: none !important; }

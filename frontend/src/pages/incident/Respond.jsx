@@ -3,6 +3,8 @@ import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import { api } from '../../api/client.js'
 import { formatLocalShort } from '../../lib/datetime.js'
 import LocalDateTimePicker from '../../components/LocalDateTimePicker.jsx'
+import FocusFold from '../../components/FocusFold.jsx'
+import { useFold } from '../../hooks/useFocus.jsx'
 import { ACTION_TEMPLATES, TEMPLATE_BY_ID } from './respond/actionTemplates.js'
 
 // ── Vocabulary ────────────────────────────────────────────────────────────
@@ -251,6 +253,7 @@ export default function Respond({ view = 'containment' }) {
                   .filter(a => a.category === cat)
                   .sort((a, b) => a.order_index - b.order_index || a.created_at.localeCompare(b.created_at))
               }
+              foldDone
               renderItem={(action) => (
                 <ActionCard
                   key={action.id}
@@ -346,9 +349,16 @@ export default function Respond({ view = 'containment' }) {
 
 // ── Board column shell ────────────────────────────────────────────────────
 
-function BoardColumn({ title, color, items, renderItem, emptyHint, onAdd, addLabel }) {
+function BoardColumn({ title, color, items, renderItem, emptyHint, onAdd, addLabel, foldDone = false }) {
   const done  = items.filter(i => i.status === 'done').length
   const total = items.length
+  // Focus (FM4): an action column folds its done and reverted actions to one line at the bottom. Open
+  // cards keep their description and notes (a card has no expand, so trimming them couldn't be undone
+  // in a column with nothing done). The header counts stay as they are.
+  const f = useFold()
+  const finished = foldDone ? items.filter(i => i.status === 'done' || i.status === 'reverted') : []
+  const trim  = foldDone && f.fold
+  const shown = trim ? items.filter(i => !finished.includes(i)) : items
 
   return (
     <div style={{
@@ -424,8 +434,10 @@ function BoardColumn({ title, color, items, renderItem, emptyHint, onAdd, addLab
             {emptyHint}
           </div>
         ) : (
-          items.map(item => renderItem(item))
+          shown.map(item => renderItem(item))
         )}
+        <FocusFold {...f} count={finished.length}
+                   label={finished.some(i => i.status === 'reverted') ? 'done or reverted actions' : 'done actions'} />
       </div>
     </div>
   )

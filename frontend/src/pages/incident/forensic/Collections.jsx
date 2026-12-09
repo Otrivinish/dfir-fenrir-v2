@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { api } from '../../../api/client.js'
 import { formatLocal } from '../../../lib/datetime.js'
+import { FocusHelp } from '../../../components/FocusFold.jsx'
 
 // U1 — signed offline collectors. Generate an incident-scoped, Ed25519-signed
 // Velociraptor collection package; the responder runs it out-of-band and uploads
@@ -163,7 +164,7 @@ export default function Collections() {
       )}
 
       {/* Intro */}
-      <div style={{
+      <FocusHelp as="div" style={{
         fontSize: 12, color: 'var(--muted)', lineHeight: 1.6,
         marginBottom: 'var(--space-3)',
       }}>
@@ -173,7 +174,7 @@ export default function Collections() {
         for analysis. Packages are Ed25519-signed and single-use; the collection output is
         <strong>X.509-encrypted</strong> to a per-package key only FENRIR holds (encrypted on the
         responder's media). The download link is shown once.
-      </div>
+      </FocusHelp>
 
       {/* One-time download surface */}
       {justGenerated && (

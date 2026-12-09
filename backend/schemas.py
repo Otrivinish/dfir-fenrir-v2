@@ -610,6 +610,10 @@ class IncidentAccess(BaseModel):
                     "IC / Deputy, the incident's creator or today's on-call analyst. "
                     "remove_own_assignment: analysts and admins. sign_off_ic: the incident lead. sign_off_dpo: an "
                     "admin, or an analyst assigned the data_protection_officer role on the incident.")
+    my_role_keys: list[str] = Field(default_factory=list, description=(
+        "FM: the active operational role keys you hold on this incident (Team tab), e.g. incident_commander, "
+        "lead_investigator, communications_lead; empty when you hold none. Sorted. Informational: rights "
+        "come from capabilities, never from this list."))
 
 
 class GateUnmetBody(BaseModel):
@@ -863,6 +867,21 @@ class RespondCategoryCount(BaseModel):
     open:  int = Field(description="Status open or in_progress.")
 
 
+class IncidentAttention(BaseModel):
+    """FM (focus mode): what needs attention on this incident, for the caller. Counts only. Focus mode keeps
+    an incident-rail item visible, whatever the phase, while one of these is non-zero or true. "Due within
+    12 h" is the band the legal clock and notification chips colour amber / red; it includes overdue."""
+    legal_due_12h:            int = Field(description="Open legal deadlines (pending / in_progress) overdue or due within 12 h.")
+    notifications_due_12h:    int = Field(description="Pending required stakeholder notifications (not superseded) "
+                                                      "overdue or due within 12 h.")
+    handoffs_pending_for_me:  int = Field(description="Shift handoffs addressed to you, not yet acknowledged.")
+    tasks_overdue_mine:       int = Field(description="Open playbook tasks (current plan) assigned to you and past due.")
+    containment_open_mine:    int = Field(description="Containment actions assigned to you, open or in progress.")
+    exhibits_verify_failed:   int = Field(description="Exhibits whose integrity verification failed (status verify_failed).")
+    custody_transfers_for_me: int = Field(description="Exhibits whose custody transfer to you waits for your acceptance.")
+    ic_vacant:                bool = Field(description="No active user holds the Incident Commander role here.")
+
+
 class IncidentSnapshot(BaseModel):
     """At-a-glance per-incident counts for the Details landing tab and the
     incident rail's live counts.
@@ -896,6 +915,8 @@ class IncidentSnapshot(BaseModel):
     notifications:    StakeholderNotificationSummary = Field(description="Stakeholder notification tracker roll-up (I2); "
                                                                          "see GET …/stakeholder-notifications.")
     start_checks:     IncidentStartChecks = Field(description="Incident-start checks (I4); see GET …/start-checks.")
+    attention:        IncidentAttention = Field(description="FM: what needs attention here, for the caller "
+                                                            "(some counts are per user, e.g. tasks_overdue_mine).")
 
 
 # ─── Containment state (C1) ─────────────────────────────────────────────────
@@ -4613,6 +4634,11 @@ class OnCallEntryList(BaseModel):
 class IncidentHandoffOut(BaseModel):
     id:                UUID
     incident_id:       UUID
+    incident_ref:      Optional[str] = Field(default=None, description=(
+        "GET /handoffs/pending only: the incident's reference (e.g. INC-2026-00014). Null elsewhere, and null "
+        "when you can no longer see the incident (team access changed after the handoff was sent)."))
+    incident_title:    Optional[str] = Field(default=None, description=(
+        "GET /handoffs/pending only: the incident's title. Null in the same cases as incident_ref."))
     outgoing_user_id:  Optional[UUID]
     outgoing_username: str
     incoming_user_id:  Optional[UUID]

@@ -4,6 +4,7 @@ import { api, notifyUnauthorized } from '../api/client.js'
 import { formatTitle } from '../hooks/useDocumentTitle.jsx'
 import { labelOf, pillOf } from '../lib/incidentVocab.js'
 import { useAuth } from '../hooks/useAuth.jsx'
+import { useFocus } from '../hooks/useFocus.jsx'
 import PhaseStepper from '../components/PhaseStepper.jsx'
 import PhaseChangeModal from '../components/PhaseChangeModal.jsx'
 import DeclareMilestoneModal, { MILESTONES } from '../components/DeclareMilestoneModal.jsx'
@@ -155,7 +156,7 @@ function PresenceStrip({ viewers, currentUsername }) {
   const overflow = viewers.length - MAX_SHOWN
 
   return (
-    <span style={{ display: 'flex', alignItems: 'center', gap: 3, marginLeft: 'var(--space-2)' }}>
+    <span style={{ display: 'flex', alignItems: 'center', gap: 3, marginLeft: 'var(--space-2)' }} data-presence>
       {shown.map((v) => {
         const isSelf = v.username === currentUsername
         const hue    = avatarHue(v.username)
@@ -212,6 +213,7 @@ function diff(draft, server) {
 export default function IncidentDetail() {
   const { id } = useParams()
   const { user, sessionEpoch } = useAuth()   // sessionEpoch (SE): reconnect presence after signing in again
+  const { focus } = useFocus()
   const navigate = useNavigate()
   const location = useLocation()
   const [inc, setInc]         = useState(null)
@@ -400,6 +402,18 @@ export default function IncidentDetail() {
   // closure's `inc` may be stale.
   const incRef = useRef(null)
   useEffect(() => { incRef.current = inc }, [inc])
+
+  // The status band is sticky (incidents.css): publish its real height as --status-band-h so the
+  // sticky rail sits under it. A callback ref, because the band mounts only once the incident loads.
+  const bandRef = useCallback((el) => {
+    if (typeof ResizeObserver === 'undefined') return
+    const root = document.documentElement
+    const publish = () => root.style.setProperty('--status-band-h', `${el.offsetHeight}px`)
+    publish()
+    const ro = new ResizeObserver(publish)
+    ro.observe(el)
+    return () => { ro.disconnect(); root.style.removeProperty('--status-band-h') }
+  }, [])
 
   // Sync the incident from a side-panel save (Tags, Teams) and rebase the
   // drafts per field: a field you changed keeps your value; every other field
@@ -594,7 +608,7 @@ export default function IncidentDetail() {
         </div>
       </div>
 
-      <div className={`status-band ${isClosed ? 'closed' : ''}`}>
+      <div className={`status-band ${isClosed ? 'closed' : ''}`} ref={bandRef}>
         <PhaseStepper
           current={inc.phase}
           history={phaseHistory?.phase === inc.phase ? phaseHistory : null}
@@ -610,12 +624,13 @@ export default function IncidentDetail() {
           <span className={`pill ${pillOf('status',   inc.status)}`}>{labelOf('status',   inc.status)}</span>
           <span className={`pill ${pillOf('tlp',      inc.tlp)}`}>{labelOf('tlp',      inc.tlp)}</span>
           {inc.dark_operation && <span className="pill pill-crit">DARK OP</span>}
-          <PresenceStrip viewers={presenceUsers} currentUsername={user?.username} />
+          {/* Focus (FM): the War Room tab already says "N online". */}
+          {!focus && <PresenceStrip viewers={presenceUsers} currentUsername={user?.username} />}
         </span>
       </div>
 
       {/* Tags row — chips read-only here; full edit lives in Details > Edit mode. */}
-      {(inc.tags || []).length > 0 && (
+      {!focus && (inc.tags || []).length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 'var(--space-2)' }}>
           {inc.tags.map(t => <TagChip key={t} tag={t} />)}
         </div>
@@ -640,7 +655,8 @@ export default function IncidentDetail() {
       )}
 
       <div className="sub-layout">
-        <IncidentRail key={inc.id} incidentId={inc.id} groups={navGroups} rev={railRev} />
+        <IncidentRail key={inc.id} incidentId={inc.id} groups={navGroups} rev={railRev}
+                      phase={inc.phase} roleKeys={access?.my_role_keys} />
         <div className="sub-content">
           <Outlet context={outletContext} />
         </div>

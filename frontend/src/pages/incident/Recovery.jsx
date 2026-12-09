@@ -5,6 +5,8 @@ import { useAuth } from '../../hooks/useAuth.jsx'
 import { formatLocal } from '../../lib/datetime.js'
 import LocalDateTimePicker from '../../components/LocalDateTimePicker.jsx'
 import DeclareMilestoneModal, { MILESTONES } from '../../components/DeclareMilestoneModal.jsx'
+import FocusFold from '../../components/FocusFold.jsx'
+import { useFold } from '../../hooks/useFocus.jsx'
 
 // I1 — Recovery tracker: one row per in-scope system (a compromised host / service / network
 // range). The API owns every rule: allowed steps (`allowed_transitions`), required fields, time
@@ -18,6 +20,8 @@ const STATE_LABEL = {
 const STATE_PILL = {
   not_started: 'pill-gray', restoring: 'pill-med', restored: 'pill-low', validated: 'pill-ok', not_required: 'pill-gray',
 }
+// Focus (FM4): finished systems, folded while the state filter is on "All states".
+const SETTLED = ['validated', 'not_required']
 const BACKWARD = { restoring: ['restored', 'validated'], not_started: ['restoring', 'not_required'] }
 const isBack = (from, to) => (BACKWARD[to] || []).includes(from)
 
@@ -226,6 +230,8 @@ export default function Recovery() {
   const [filter, setFilter] = useState('')
   const [modal, setModal] = useState(null)         // { sys, to } — to = null edits details
   const [declaring, setDeclaring] = useState(false)
+  // Focus (FM4): settled systems fold under the table and the Restore point column drops (Edit has it).
+  const f = useFold()
 
   const load = useCallback(() => {
     let cancelled = false
@@ -252,7 +258,9 @@ export default function Recovery() {
 
   const s = data.summary
   const c = recoveryCount(s)
-  const rows = filter ? data.items.filter(x => x.state === filter) : data.items
+  const settled = filter ? [] : data.items.filter(x => SETTLED.includes(x.state))
+  const rows = filter ? data.items.filter(x => x.state === filter)
+    : f.fold ? data.items.filter(x => !SETTLED.includes(x.state)) : data.items
   return (
     <div className="panel rec-page" data-recovery-complete={s.complete ? 'true' : 'false'}>
       <div className="panel-toolbar">
@@ -298,7 +306,7 @@ export default function Recovery() {
               <tr>
                 <th>System</th>
                 <th>State</th>
-                <th>Restore point</th>
+                {!f.fold && <th>Restore point</th>}
                 <th>Restored</th>
                 <th>Validated</th>
                 <th>Monitoring window</th>
@@ -316,10 +324,10 @@ export default function Recovery() {
                     <span className={`pill ${STATE_PILL[x.state]}`}>{STATE_LABEL[x.state]}</span>
                     {x.not_required_reason && <div className="rec-dim rec-wrap">{x.not_required_reason}</div>}
                   </td>
-                  <td>
+                  {!f.fold && <td>
                     {x.restore_point_ref ? <div className="rec-wrap">{x.restore_point_ref}</div> : <span className="rec-dim">—</span>}
                     {x.restore_point_at && <div><Time iso={x.restore_point_at} /></div>}
-                  </td>
+                  </td>}
                   <td>
                     <Time iso={x.restored_at} />
                     {x.restored_by_username && <div className="rec-dim">{x.restored_by_username}</div>}
@@ -355,6 +363,7 @@ export default function Recovery() {
           </table>
         </div>
       )}
+      <FocusFold {...f} count={settled.length} label="validated / not-required systems" />
 
       {modal && (
         <RecoveryModal sys={modal.sys} to={modal.to} userId={user?.id} onSave={save} onClose={() => setModal(null)} />
